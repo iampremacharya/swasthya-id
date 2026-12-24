@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { hospitalApi } from '../services/hospitalApi.js';
 
+const demoEnabled = import.meta.env?.VITE_HOSPITAL_DEMO_DATA === 'true';
+
 export function sessionUser(payload) {
   return payload?.user || payload?.session?.user || payload?.session || payload || null;
 }
@@ -11,6 +13,10 @@ export function useHospitalSession() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (demoEnabled) {
+      setLoading(false);
+      return undefined;
+    }
     let active = true;
     hospitalApi.session().then((payload) => {
       if (active) {
