@@ -13,6 +13,8 @@ export const hospitalBRecords = [
       {
         encounterCode: "B-OPD-7716",
         encounterDate: "2026-06-02",
+        encounterType: "outpatient",
+        encounterStatus: "finished",
         clinicCode: "OPD-GEN",
         chiefComplaint: "Follow-up after cough resolved",
         clinician: "Dr. Nabin Example",
@@ -24,6 +26,7 @@ export const hospitalBRecords = [
         orderCode: "B-RX-21904",
         itemDisplay: "Example saline lozenge",
         orderStatus: "completed",
+        intent: "order",
         orderedOn: "2026-06-02",
       },
     ],

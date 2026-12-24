@@ -14,6 +14,8 @@ export const hospitalARecords = [
       {
         visitNumber: "A-VIS-260514",
         visitedAt: "2026-05-14T09:30:00+05:45",
+        visitType: "outpatient",
+        visitStatus: "finished",
         department: "General Medicine",
         reasonForVisit: "Fictional seasonal cough",
         clinicianName: "Dr. Tara Example",
@@ -26,6 +28,7 @@ export const hospitalARecords = [
         testName: "Hemoglobin",
         resultValue: 12.8,
         resultUnit: "g/dL",
+        resultStatus: "final",
         collectedAt: "2026-05-14T09:45:00+05:45",
       },
     ],
