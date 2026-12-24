@@ -4,6 +4,11 @@ import HospitalIcon from '../../components/hospital/HospitalIcon.jsx';
 import PatientRegistrationForm from '../../components/hospital/PatientRegistrationForm.jsx';
 import LocalCareNoteForm from '../../components/hospital/LocalCareNoteForm.jsx';
 import { useHospitalSession } from '../../hooks/useHospitalSession.js';
+import DemoSignIn from '../../components/hospital/DemoSignIn.jsx';
+import PatientDocuments from '../../components/hospital/PatientDocuments.jsx';
+import { useHospitalDemoSession } from '../../hooks/useHospitalDemoSession.js';
+import { useHospitalDemoDocuments } from '../../hooks/useHospitalDemoDocuments.js';
+import { canDemoAccess } from './hospitalDemoWorkflow.js';
 import { cityCareApi } from '../city-care/cityCareApi.js';
 import { addCityCareNote, cityCareDoctors, cityCareStaff, createCityCarePatient, findCityCarePatient, cityCarePatients } from '../city-care/cityCareFixtures.js';
 
@@ -47,7 +52,7 @@ function Overview({ navigate, patients }) {
   return <>
     <SectionTitle eyebrow="City Care Hospital" title="Good morning, care team" description="Outpatient overview and patient flow for today." />
     {!demoEnabled && <Notice>Hospital-local API integration is pending. Patient and staff totals below are hidden until the City Care service is available. Enable the synthetic demo flag to preview its isolated fixtures.</Notice>}
-    {demoEnabled && <Notice>Synthetic demo mode · City Care sample data only. Hospital API routes are placeholders and no live record exchange is active.</Notice>}
+    {demoEnabled && <Notice>Simulated demo session · City Care sample data only. No real authentication or live record exchange.</Notice>}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {[
         ['Today’s appointments', demoEnabled ? '18' : '—', 'Across 3 outpatient clinics', 'grid'],
@@ -66,7 +71,7 @@ function Overview({ navigate, patients }) {
   </>;
 }
 
-function Patients({ initialId, patients, onRegister, onSaveNote }) {
+function Patients({ initialId, patients, onRegister, onSaveNote, can, documents }) {
   const [query, setQuery] = useState(initialId || '');
   const [selectedId, setSelectedId] = useState(initialId || '');
   const selected = demoEnabled ? findCityCarePatient(selectedId, patients) : null;
@@ -86,15 +91,15 @@ function Patients({ initialId, patients, onRegister, onSaveNote }) {
       <form onSubmit={search} className="flex flex-col items-end gap-3 sm:flex-row"><label className="w-full text-sm font-semibold">Local Patient ID or Swasthya ID<input className={input} placeholder="CCA-1025 or SWASTHYA-0001" value={query} onChange={(event) => setQuery(event.target.value)} required /></label><button className={`${button} w-full sm:w-auto`}><HospitalIcon name="search" className="h-4 w-4" />Search local records</button></form>
       {message && <p role="status" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
     </section>
-    {demoEnabled && <div className="mb-4"><button type="button" onClick={() => setRegistering(!registering)} className="text-sm font-semibold text-blue-700 hover:underline">{registering ? "Close registration" : "Register local patient"}</button></div>}
+    {demoEnabled && can('register') && <div className="mb-4"><button type="button" onClick={() => setRegistering(!registering)} className="text-sm font-semibold text-blue-700 hover:underline">{registering ? "Close registration" : "Register local patient"}</button></div>}
     {registering && <PatientRegistrationForm onCancel={() => setRegistering(false)} onRegister={(input) => { const patient = onRegister(input); setSelectedId(patient.localPatientId); setQuery(patient.localPatientId); setMessage(""); setRegistering(false); }} />}
     {demoEnabled && !selected && <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="border-b border-slate-100 px-5 py-4"><h2 className="font-bold">City Care patient list</h2></div><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Patient</th><th className="px-5 py-3">Clinic</th><th className="px-5 py-3">Local visit no.</th><th className="px-5 py-3">Today</th><th className="px-5 py-3">Open</th></tr></thead><tbody className="divide-y divide-slate-100">{patients.map((patient) => <tr key={patient.localPatientId}><td className="px-5 py-3"><b>{patient.name}</b><span className="block text-xs text-slate-500">{patient.localPatientId} · {patient.swasthyaId || 'Swasthya ID not assigned'} · {patient.age} years</span></td><td className="px-5 py-3">{patient.department}</td><td className="px-5 py-3">{patient.localNumber || 'No visit'}</td><td className="px-5 py-3">{patient.visitStatus}</td><td className="px-5 py-3"><button onClick={() => setSelectedId(patient.localPatientId)} className="font-semibold text-blue-700 hover:underline">View</button></td></tr>)}</tbody></table></div></section>}
-    {selected && <article className="mt-5 rounded-2xl border border-blue-200 bg-white p-6 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-blue-700">City Care local chart</p><h2 className="mt-2 text-2xl font-bold">{selected.name}</h2><p className="mt-1 text-sm text-slate-600">Local Patient ID {selected.localPatientId} · Swasthya ID {selected.swasthyaId || 'Not assigned'} · {selected.age} years · {selected.sex} · Local number {selected.localNumber}</p></div><button onClick={() => setSelectedId('')} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Back to directory</button></div><div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-blue-50 p-4"><p className="text-xs text-blue-800">Clinic</p><p className="mt-1 font-semibold">{selected.department}</p></div><div className="rounded-xl bg-blue-50 p-4"><p className="text-xs text-blue-800">Visit status</p><p className="mt-1 font-semibold">{selected.visitStatus}</p></div><div className="rounded-xl bg-blue-50 p-4"><p className="text-xs text-blue-800">Last visit</p><p className="mt-1 font-semibold">{selected.lastVisit}</p></div></div><h3 className="mt-6 font-bold">Recent City Care notes</h3><div className="mt-3 space-y-3">{selected.localNotes.length === 0 && <p className="mt-3 text-sm text-slate-600">No local clinical notes yet.</p>}{selected.localNotes.map((note) => <div key={note.id || note.time} className="rounded-xl border border-slate-100 p-4"><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{note.title}</p><p className="text-xs text-slate-500">{note.time}</p></div><p className="mt-2 text-sm leading-6 text-slate-600">{note.detail}</p></div>)}</div><LocalCareNoteForm key={selected.localPatientId} localPatientId={selected.localPatientId} onSave={onSaveNote} /></article>}
+    {selected && <article className="mt-5 rounded-2xl border border-blue-200 bg-white p-6 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-blue-700">City Care local chart</p><h2 className="mt-2 text-2xl font-bold">{selected.name}</h2><p className="mt-1 text-sm text-slate-600">Local Patient ID {selected.localPatientId} · Swasthya ID {selected.swasthyaId || 'Not assigned'} · {selected.age} years · {selected.sex} · Local number {selected.localNumber}</p></div><button onClick={() => setSelectedId('')} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Back to directory</button></div><div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-blue-50 p-4"><p className="text-xs text-blue-800">Clinic</p><p className="mt-1 font-semibold">{selected.department}</p></div><div className="rounded-xl bg-blue-50 p-4"><p className="text-xs text-blue-800">Visit status</p><p className="mt-1 font-semibold">{selected.visitStatus}</p></div><div className="rounded-xl bg-blue-50 p-4"><p className="text-xs text-blue-800">Last visit</p><p className="mt-1 font-semibold">{selected.lastVisit}</p></div></div>{can('clinical') && <><h3 className="mt-6 font-bold">Recent City Care notes</h3><div className="mt-3 space-y-3">{selected.localNotes.length === 0 && <p className="mt-3 text-sm text-slate-600">No local clinical notes yet.</p>}{selected.localNotes.map((note) => <div key={note.id || note.time} className="rounded-xl border border-slate-100 p-4"><div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{note.title}</p><p className="text-xs text-slate-500">{note.time}</p></div><p className="mt-2 text-sm leading-6 text-slate-600">{note.detail}</p></div>)}</div><LocalCareNoteForm key={selected.localPatientId} localPatientId={selected.localPatientId} onSave={onSaveNote} /></>}{demoEnabled && can('documents') && <PatientDocuments key={selected.localPatientId} localPatientId={selected.localPatientId} documents={documents.forPatient(selected.localPatientId)} onAdd={documents.add} onRemove={documents.remove} />}</article>}
   </>;
 }
 
 function ClinicalNotes({ patients }) {
-  return <><SectionTitle eyebrow="City Care · Clinical workflow" title="Recent clinical notes" description="Fictional notes from the City Care local record system." />{!demoEnabled ? <Notice>Clinical record API placeholder: {cityCareApi.routes.patient}. No live records are connected.</Notice> : <div className="space-y-4">{patients.flatMap((patient) => patient.localNotes.map((note) => <article key={patient.localPatientId + note.time} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="font-bold">{note.title}</h2><p className="mt-1 text-sm text-slate-600">{patient.name} · {patient.localPatientId} · {patient.department}</p></div><span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{note.time}</span></div><p className="mt-4 border-l-2 border-blue-300 pl-3 text-sm leading-6 text-slate-700">{note.detail}</p></article>))}</div>}</>;
+  return <><SectionTitle eyebrow="City Care · Clinical workflow" title="Recent clinical notes" description="Fictional notes from the City Care local record system." />{!demoEnabled ? <Notice>Clinical record API placeholder: {cityCareApi.routes.patient}. No live records are connected.</Notice> : <div className="space-y-4">{patients.flatMap((patient) => patient.localNotes.map((note) => <article key={patient.localPatientId + (note.id || note.time)} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="font-bold">{note.title}</h2><p className="mt-1 text-sm text-slate-600">{patient.name} · {patient.localPatientId} · {patient.department}</p></div><span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{note.time}</span></div><p className="mt-4 border-l-2 border-blue-300 pl-3 text-sm leading-6 text-slate-700">{note.detail}</p></article>))}</div>}</>;
 }
 
 function Team() {
@@ -106,18 +111,27 @@ export default function HospitalWorkspace() {
   const [page, setPage] = useState('dashboard');
   const [patientId, setPatientId] = useState('');
   const [patients, setPatients] = useState(cityCarePatients);
+  const demo = useHospitalDemoSession();
+  const documents = useHospitalDemoDocuments('city-care', patients);
+  const can = (view) => !demoEnabled || canDemoAccess(demo.role, view);
   function saveNote(id, note) { setPatients((current) => addCityCareNote(current, id, note)); }
   function registerPatient(input) {
     const patient = createCityCarePatient(patients, input);
     setPatients((current) => [...current, patient]);
     return patient;
   }
-  function navigate(next, id = '') { setPage(next); setPatientId(id); }
+  function navigate(next, id = '') {
+    const view = next === 'dashboard' ? 'overview' : next === 'clinical' ? 'clinical' : next;
+    if (demoEnabled && !can(view)) return;
+    setPage(next); setPatientId(id);
+  }
+  function demoSignOut() { demo.signOut(); setPage('dashboard'); setPatientId(''); }
   async function logout() { try { await session.logout(); } catch (err) { console.error('City Care sign-out failed', err); } }
-  return <CityCareLayout page={page} onNavigate={navigate} user={session.user} onLogout={logout}>
+  return <CityCareLayout page={page} onNavigate={navigate} user={session.user} onLogout={demoEnabled ? demoSignOut : logout} demoMode={demoEnabled} demoRole={demo.role}>
     {session.error && <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{session.error}</p>}
-    {session.loading ? <p role="status" className="py-16 text-center text-sm text-slate-600">Checking staff session…</p>
-      : page === 'patients' ? <Patients key={patientId} initialId={patientId} patients={patients} onRegister={registerPatient} onSaveNote={saveNote} />
+    {demoEnabled && !demo.role ? <DemoSignIn hospitalName="City Care Hospital" onSignIn={(role) => { demo.signIn(role); setPage('dashboard'); }} />
+      : session.loading ? <p role="status" className="py-16 text-center text-sm text-slate-600">Checking staff session…</p>
+      : page === 'patients' ? <Patients key={patientId} initialId={patientId} patients={patients} onRegister={registerPatient} onSaveNote={saveNote} can={can} documents={documents} />
       : page === 'clinical' ? <ClinicalNotes patients={patients} />
       : page === 'team' ? <Team />
       : page === 'login' ? <SignIn login={session.login} onSuccess={() => setPage('dashboard')} />

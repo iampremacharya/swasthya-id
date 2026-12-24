@@ -4,11 +4,16 @@ import HospitalIcon from '../../components/hospital/HospitalIcon.jsx';
 import PatientRegistrationForm from '../../components/hospital/PatientRegistrationForm.jsx';
 import LocalCareNoteForm from '../../components/hospital/LocalCareNoteForm.jsx';
 import { useHospitalSession } from '../../hooks/useHospitalSession.js';
+import DemoSignIn from '../../components/hospital/DemoSignIn.jsx';
+import PatientDocuments from '../../components/hospital/PatientDocuments.jsx';
+import { useHospitalDemoSession } from '../../hooks/useHospitalDemoSession.js';
+import { useHospitalDemoDocuments } from '../../hooks/useHospitalDemoDocuments.js';
+import { canDemoAccess } from '../hospital/hospitalDemoWorkflow.js';
 import { addKoshiNote, createKoshiPatient, findKoshiPatient, koshiClinicians, koshiPatients, koshiStaff } from './koshiValleyFixtures.js';
 import { koshiValleyApi } from './koshiValleyApi.js';
 
 const demoEnabled = import.meta.env?.VITE_HOSPITAL_DEMO_DATA === 'true';
-const demoNote = 'Fictional Koshi Valley local data. HMS API integration is a placeholder and does not connect to City Care.';
+const demoNote = 'Simulated demo session · Fictional Koshi Valley local data. No real authentication or live record exchange.';
 
 function Heading({ label, title, detail, action }) {
   return <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.18em] text-[#935018]">{label}</p><h1 className="mt-2 font-serif text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>{detail && <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d6269]">{detail}</p>}</div>{action}</div>;
@@ -47,7 +52,7 @@ function Overview({ navigate, patients }) {
   </>;
 }
 
-function PatientDesk({ initialId, patients, onRegister, onSaveNote }) {
+function PatientDesk({ initialId, patients, onRegister, onSaveNote, can, documents }) {
   const [search, setSearch] = useState(initialId || '');
   const [activeId, setActiveId] = useState(initialId || '');
   const active = demoEnabled ? findKoshiPatient(activeId, patients) : null;
@@ -55,10 +60,10 @@ function PatientDesk({ initialId, patients, onRegister, onSaveNote }) {
   const [registering, setRegistering] = useState(false);
   function submit(event) { event.preventDefault(); if (!demoEnabled) { setActiveId(''); setMessage(`Koshi Valley API placeholder: ${koshiValleyApi.routes.patients}. No live endpoint is connected.`); return; } const match = findKoshiPatient(search, patients); setActiveId(match?.localPatientId || ''); setMessage(match ? '' : 'No synthetic match in the Koshi Valley local register.'); }
   return <><Heading label="Koshi Valley · front desk" title="Patient desk" detail="Search the local register by Patient ID or an optional Swasthya ID." /><form onSubmit={submit} className="mb-5 flex flex-col items-end gap-3 rounded-2xl bg-white p-5 shadow-sm sm:flex-row"><label className="w-full text-sm font-semibold">Local Patient ID or Swasthya ID<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="KVM-2089 or SWASTHYA-0001" required className="mt-2 w-full rounded-xl border border-[#d9d0c7] px-4 py-3 outline-none focus:border-[#9a5632]" /></label><button className="w-full rounded-xl bg-[#9a5632] px-4 py-3 text-sm font-bold text-white hover:bg-[#81452a] sm:w-auto">Find local patient</button></form>{message && <p role="status" className="mb-4 rounded-xl bg-[#efdfc5] p-3 text-sm text-[#593d35]">{message}</p>}
-    {demoEnabled && <div className="mb-4"><button type="button" onClick={() => setRegistering(!registering)} className="text-sm font-bold text-[#935018] hover:underline">{registering ? "Close registration" : "Register local patient"}</button></div>}
+    {demoEnabled && can('register') && <div className="mb-4"><button type="button" onClick={() => setRegistering(!registering)} className="text-sm font-bold text-[#935018] hover:underline">{registering ? "Close registration" : "Register local patient"}</button></div>}
     {registering && <PatientRegistrationForm variant="koshi" onCancel={() => setRegistering(false)} onRegister={(input) => { const patient = onRegister(input); setActiveId(patient.localPatientId); setSearch(patient.localPatientId); setMessage(""); setRegistering(false); }} />}
     {demoEnabled && !active && <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{patients.map((patient) => <button key={patient.localPatientId} onClick={() => setActiveId(patient.localPatientId)} className="rounded-2xl bg-white p-5 text-left shadow-sm ring-1 ring-[#e8e0d7] hover:ring-[#c78b54]"><div className="flex items-start justify-between"><div><p className="font-serif text-lg font-bold">{patient.name}</p><p className="mt-1 text-xs text-[#716775]">{patient.localPatientId} · {patient.swasthyaId || 'Swasthya ID not assigned'} · {patient.years} years</p></div><span className="rounded-full bg-[#f4ead9] px-3 py-1 text-xs font-bold text-[#824c32]">{patient.queueState}</span></div><div className="mt-4 border-t border-[#eee8e1] pt-3 text-sm"><p>{patient.careUnit}</p><p className="mt-1 text-xs text-[#716775]">Visit {patient.visitCode} · arrival {patient.arrivalWindow}</p></div></button>)}</div>}
-    {active && <section className="rounded-[1.5rem] bg-white p-6 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-[#935018]">Koshi Valley local chart</p><h2 className="mt-2 font-serif text-2xl font-bold">{active.name}</h2><p className="mt-1 text-sm text-[#6d6269]">{active.localPatientId} · Swasthya ID {active.swasthyaId || 'Not assigned'} · {active.years} years · local visit {active.visitCode || 'None'}</p></div><button onClick={() => setActiveId('')} className="rounded-xl border border-[#d9d0c7] px-3 py-2 text-sm font-semibold">Back to patient list</button></div><div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-[#f7f3ed] p-4"><p className="text-xs uppercase text-[#716775]">Care unit</p><p className="mt-1 font-bold">{active.careUnit}</p></div><div className="rounded-xl bg-[#f7f3ed] p-4"><p className="text-xs uppercase text-[#716775]">Queue state</p><p className="mt-1 font-bold">{active.queueState}</p></div><div className="rounded-xl bg-[#f7f3ed] p-4"><p className="text-xs uppercase text-[#716775]">Clinician</p><p className="mt-1 font-bold">{active.clinician}</p></div></div><article className="mt-5 rounded-2xl border border-[#eee8e1] p-5"><p className="text-xs font-bold uppercase tracking-widest text-[#935018]">Koshi Valley encounter note</p><h3 className="mt-2 font-serif text-lg font-bold">{active.encounterNote?.heading || 'No visit notes yet'}</h3><p className="mt-2 text-sm leading-6 text-[#544a52]">{active.encounterNote?.summary || 'This local chart has no visits yet.'}</p><p className="mt-3 rounded-xl bg-[#f7f3ed] p-3 text-sm font-semibold">{active.encounterNote?.observations || 'No observations recorded'}</p><p className="mt-3 text-xs text-[#716775]">Local follow-up: {active.homePlan || 'No follow-up recorded'}</p></article>{(active.additionalNotes || []).map((note) => <article key={note.id} className="mt-3 rounded-2xl border border-[#eee8e1] p-5"><h3 className="font-serif text-lg font-bold">{note.heading}</h3><p className="mt-2 text-sm">{note.summary}</p></article>)}<LocalCareNoteForm key={active.localPatientId} localPatientId={active.localPatientId} onSave={onSaveNote} /></section>}
+    {active && <section className="rounded-[1.5rem] bg-white p-6 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-[#935018]">Koshi Valley local chart</p><h2 className="mt-2 font-serif text-2xl font-bold">{active.name}</h2><p className="mt-1 text-sm text-[#6d6269]">{active.localPatientId} · Swasthya ID {active.swasthyaId || 'Not assigned'} · {active.years} years · local visit {active.visitCode || 'None'}</p></div><button onClick={() => setActiveId('')} className="rounded-xl border border-[#d9d0c7] px-3 py-2 text-sm font-semibold">Back to patient list</button></div><div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-[#f7f3ed] p-4"><p className="text-xs uppercase text-[#716775]">Care unit</p><p className="mt-1 font-bold">{active.careUnit}</p></div><div className="rounded-xl bg-[#f7f3ed] p-4"><p className="text-xs uppercase text-[#716775]">Queue state</p><p className="mt-1 font-bold">{active.queueState}</p></div><div className="rounded-xl bg-[#f7f3ed] p-4"><p className="text-xs uppercase text-[#716775]">Clinician</p><p className="mt-1 font-bold">{active.clinician}</p></div></div>{can('clinical') && <><article className="mt-5 rounded-2xl border border-[#eee8e1] p-5"><p className="text-xs font-bold uppercase tracking-widest text-[#935018]">Koshi Valley encounter note</p><h3 className="mt-2 font-serif text-lg font-bold">{active.encounterNote?.heading || 'No visit notes yet'}</h3><p className="mt-2 text-sm leading-6 text-[#544a52]">{active.encounterNote?.summary || 'This local chart has no visits yet.'}</p><p className="mt-3 rounded-xl bg-[#f7f3ed] p-3 text-sm font-semibold">{active.encounterNote?.observations || 'No observations recorded'}</p><p className="mt-3 text-xs text-[#716775]">Local follow-up: {active.homePlan || 'No follow-up recorded'}</p></article>{(active.additionalNotes || []).map((note) => <article key={note.id} className="mt-3 rounded-2xl border border-[#eee8e1] p-5"><h3 className="font-serif text-lg font-bold">{note.heading}</h3><p className="mt-2 text-sm">{note.summary}</p></article>)}<LocalCareNoteForm key={active.localPatientId} localPatientId={active.localPatientId} onSave={onSaveNote} /></>}{demoEnabled && can('documents') && <PatientDocuments key={active.localPatientId} localPatientId={active.localPatientId} documents={documents.forPatient(active.localPatientId)} onAdd={documents.add} onRemove={documents.remove} />}</section>}
   </>;
 }
 
@@ -85,19 +90,28 @@ export default function KoshiValleyHospital() {
   const [page, setPage] = useState('overview');
   const [patientId, setPatientId] = useState('');
   const [patients, setPatients] = useState(koshiPatients);
+  const demo = useHospitalDemoSession();
+  const documents = useHospitalDemoDocuments('koshi-valley', patients);
+  const can = (view) => !demoEnabled || canDemoAccess(demo.role, view);
   function saveNote(id, note) { setPatients((current) => addKoshiNote(current, id, note)); }
   function registerPatient(input) {
     const patient = createKoshiPatient(patients, input);
     setPatients((current) => [...current, patient]);
     return patient;
   }
-  function navigate(next, id = '') { setPage(next); setPatientId(id); }
+  function navigate(next, id = '') {
+    const view = next === 'records' ? 'clinical' : next;
+    if (demoEnabled && !can(view)) return;
+    setPage(next); setPatientId(id);
+  }
+  function demoSignOut() { demo.signOut(); setPage('overview'); setPatientId(''); }
   async function logout() { try { await session.logout(); } catch (err) { console.error('Koshi Valley sign-out failed', err); } }
-  return <KoshiValleyLayout page={page} onNavigate={navigate} user={session.user} onLogout={logout}>
+  return <KoshiValleyLayout page={page} onNavigate={navigate} user={session.user} onLogout={demoEnabled ? demoSignOut : logout} demoMode={demoEnabled} demoRole={demo.role}>
     <div className="mb-5 rounded-2xl border border-[#e7d4b6] bg-[#fffaf2] px-4 py-3 text-xs leading-5 text-[#664f43]"><span className="font-bold">DEMO DATA · </span>{demoEnabled ? demoNote : 'Synthetic fixtures are available by setting VITE_HOSPITAL_DEMO_DATA=true.'} <span className="ml-1">API: placeholder only.</span></div>
     {session.error && <p role="status" className="mb-4 rounded-xl bg-[#efdfc5] p-3 text-sm text-[#593d35]">{session.error}</p>}
-    {session.loading ? <p role="status" className="py-16 text-center text-sm text-[#6d6269]">Checking staff session…</p>
-      : page === 'patients' ? <PatientDesk key={patientId} initialId={patientId} patients={patients} onRegister={registerPatient} onSaveNote={saveNote} />
+    {demoEnabled && !demo.role ? <DemoSignIn variant="koshi" hospitalName="Koshi Valley Medical Centre" onSignIn={(role) => { demo.signIn(role); setPage('overview'); }} />
+      : session.loading ? <p role="status" className="py-16 text-center text-sm text-[#6d6269]">Checking staff session…</p>
+      : page === 'patients' ? <PatientDesk key={patientId} initialId={patientId} patients={patients} onRegister={registerPatient} onSaveNote={saveNote} can={can} documents={documents} />
       : page === 'records' ? <VisitNotes patients={patients} />
       : page === 'team' ? <People />
       : page === 'login' ? <SignIn login={session.login} onSuccess={() => setPage('overview')} />
