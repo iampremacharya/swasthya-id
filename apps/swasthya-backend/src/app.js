@@ -1,0 +1,75 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import { config } from './config/index.js';
+import { checkDbHealth } from './db/pool.js';
+import { generalLimiter } from './middleware/rateLimiters.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { authRouter } from './modules/auth/authRoutes.js';
+import { patientRouter } from './modules/patients/patientRoutes.js';
+import { providerRouter } from './modules/providers/providerRoutes.js';
+import { sharingRouter } from './modules/sharing/sharingRoutes.js';
+import { auditRouter } from './modules/audit/auditRoutes.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin(origin, cb) {
+        if (!origin) return cb(null, true);
+        if (
+          config.corsOrigins.includes(origin) ||
+          (!config.isProd && /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+):5173$/.test(origin))
+        ) {
+          return cb(null, true);
+        }
+        return cb(null, false);
+      },
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: '512kb' }));
+  app.use(cookieParser());
+  app.use(generalLimiter);
+
+  app.get('/api/health', async (_req, res) => {
+    try {
+      const db = await checkDbHealth();
+      res.json({
+        success: true,
+        data: {
+          service: 'swasthya-id-backend',
+          port: config.port,
+          database: db.db,
+          otpMode: config.otp.exposeDemoOtp ? 'mock_demo_visible_to_patient_only' : 'production_hidden',
+          connectedHospitals: Object.entries(config.fhir.hospitals).map(([code, h]) => ({
+            code,
+            name: h.name,
+            fhirBaseUrl: h.baseUrl,
+          })),
+          status: 'ok',
+        },
+      });
+    } catch (_err) {
+      res.status(503).json({
+        success: false,
+        error: { code: 'DB_UNAVAILABLE', message: 'Swasthya ID database is unreachable.' },
+      });
+    }
+  });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api/patients', patientRouter);
+  app.use('/api/providers', providerRouter);
+  app.use('/api/share-sessions', sharingRouter);
+  app.use('/api/audit-logs', auditRouter);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

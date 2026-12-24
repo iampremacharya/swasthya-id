@@ -1,0 +1,23 @@
+{
+  "name": "@swasthya/swasthya-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Swasthya ID Platform Backend API (:4000) — owns swasthya_id PostgreSQL DB",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "pg": "^8.13.1",
+    "qrcode": "^1.5.4",
+    "zod": "^3.24.1"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "swasthya-id-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Swasthya ID — Three independent systems: Hospital A HMS, Hospital B HMS, and Swasthya ID Platform",
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev:hospital-a:backend": "npm --workspace @swasthya/hospital-a-backend run dev",
+    "dev:hospital-a:frontend": "npm --workspace @swasthya/hospital-a-frontend run dev",
+    "dev:hospital-b:backend": "npm --workspace @swasthya/hospital-b-backend run dev",
+    "dev:hospital-b:frontend": "npm --workspace @swasthya/hospital-b-frontend run dev",
+    "dev:backend": "npm --workspace @swasthya/swasthya-backend run dev",
+    "dev:frontend": "npm --workspace @swasthya/swasthya-frontend run dev",
+    "dev": "concurrently -n \"HA-API,HA-UI,HB-API,HB-UI,SW-API,SW-UI\" -c \"blue,cyan,magenta,yellow,green,white\" \"npm run dev:hospital-a:backend\" \"npm run dev:hospital-a:frontend\" \"npm run dev:hospital-b:backend\" \"npm run dev:hospital-b:frontend\" \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "db:create": "node database/scripts/db-cli.mjs create",
+    "db:migrate": "node database/scripts/db-cli.mjs migrate",
+    "db:seed": "node database/scripts/db-cli.mjs seed",
+    "db:reset": "node database/scripts/db-cli.mjs reset",
+    "build": "npm --workspace @swasthya/hospital-a-frontend run build && npm --workspace @swasthya/hospital-b-frontend run build && npm --workspace @swasthya/swasthya-frontend run build",
+    "test": "node --test apps/swasthya-backend/tests/*.test.js apps/hospital-a-backend/tests/*.test.js apps/hospital-b-backend/tests/*.test.js",
+    "test:frontend": "npm --workspace @swasthya/swasthya-frontend run test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

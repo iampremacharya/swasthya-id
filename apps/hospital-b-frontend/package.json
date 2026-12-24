@@ -1,0 +1,21 @@
+{
+  "name": "@swasthya/hospital-b-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Hospital B HMS Frontend (:5175) — Kathmandu Metro Care Hospital, connected only to :4102",
+  "scripts": {
+    "dev": "vite --port 5175 --strictPort --host",
+    "build": "vite build",
+    "preview": "vite preview --port 5175 --strictPort --host"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.0.5"
+  }
+}

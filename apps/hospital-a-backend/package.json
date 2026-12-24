@@ -1,0 +1,22 @@
+{
+  "name": "@swasthya/hospital-a-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Hospital A HMS Backend + FHIR Adapter A (:4101) — owns swasthya_hospital_a PostgreSQL DB",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "pg": "^8.13.1",
+    "zod": "^3.24.1"
+  }
+}
