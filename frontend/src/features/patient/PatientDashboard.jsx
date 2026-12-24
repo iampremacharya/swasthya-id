@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Activity, Bell, Check, ClipboardList, Copy, FileText, HeartPulse, Home, QrCode, Search, ShieldCheck, Stethoscope, Upload, X } from 'lucide-react';
 import WorkspaceLayout from '../portal/WorkspaceLayout.jsx';
 import Dialog from '../portal/Dialog.jsx';
@@ -19,6 +19,28 @@ export default function PatientDashboard({ data, onSignOut }) {
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
   const [active, setActive] = useState('#overview');
+  useEffect(() => {
+    function updateActiveSection() {
+      const offset = window.innerWidth < 1024 ? 110 : 40;
+      const sections = ['overview', 'sharing', 'records', 'history']
+        .map((id) => document.getElementById(id)).filter(Boolean);
+      let current = sections[0];
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top <= offset) current = section;
+      }
+      if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2 && window.scrollY > 0) {
+        current = sections.at(-1);
+      }
+      if (current) setActive('#' + current.id);
+    }
+    updateActiveSection();
+    window.addEventListener('scroll', updateActiveSection, { passive: true });
+    window.addEventListener('resize', updateActiveSection);
+    return () => {
+      window.removeEventListener('scroll', updateActiveSection);
+      window.removeEventListener('resize', updateActiveSection);
+    };
+  }, []);
   const { profile, records, uploads, sources } = data;
   const categories = [...new Set(records.map((record) => record.type))];
   const visible = records.filter((record) => (filter === 'All records' || record.type === filter) && (record.title + ' ' + record.detail).toLowerCase().includes(query.toLowerCase()));

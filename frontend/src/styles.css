@@ -71,8 +71,40 @@ h1, h2, h3, p { margin: 0; }
 .status-success { background: var(--soft-teal); color: #116b65; }
 .status-danger { background: #fdf0f0; color: #a93636; }
 .nav-link { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; color: var(--secondary); font-size: 14px; font-weight: 500; text-align: left; }
-.nav-link:hover, .nav-link[aria-current="page"] { background: var(--lavender); color: var(--brand); }
-.nav-link[aria-current="page"] { font-weight: 600; }
+.nav-link:hover, .nav-link[aria-current] { background: var(--lavender); color: var(--brand); }
+.nav-link[aria-current] { font-weight: 600; box-shadow: inset 3px 0 var(--brand); }
+.workspace-sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: white;
+  border-bottom: 1px solid var(--border);
+  padding: 16px 20px;
+}
+.sidebar-brand { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sidebar-content { display: none; }
+.sidebar-content.sidebar-open { display: flex; flex-direction: column; max-height: calc(100dvh - 76px); overflow-y: auto; }
+.sidebar-navigation { padding-top: 24px; }
+.sidebar-account { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px; }
+#overview, #records, #sharing, #history { scroll-margin-top: 90px; }
+@media (min-width: 1024px) {
+  .sidebar-toggle { display: none; }
+  .workspace-sidebar {
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow-y: auto;
+    border-bottom: 0;
+    border-right: 1px solid var(--border);
+    padding: 28px 16px;
+  }
+  .sidebar-brand { padding: 0 4px; }
+  .sidebar-content, .sidebar-content.sidebar-open { display: flex; flex: 1; flex-direction: column; max-height: none; overflow: visible; }
+  .sidebar-navigation { padding-top: 36px; }
+  .sidebar-account { margin-top: auto; }
+  #overview, #records, #sharing, #history { scroll-margin-top: 24px; }
+}
 .info-banner { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #dce7e5; border-radius: 12px; background: #f0f7f6; color: #315c58; padding: 11px 14px; font-size: 13px; line-height: 1.5; }
 .brand-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--brand); color: white; }
 .identity-card { background: linear-gradient(120deg, #49305b, #352044); color: white; border: 1px solid #59416d; border-radius: 20px; }
