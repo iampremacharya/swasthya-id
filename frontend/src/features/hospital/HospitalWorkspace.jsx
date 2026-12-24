@@ -45,7 +45,7 @@ function Notice({ children }) {
 function Overview({ navigate, patients }) {
   const arrivals = patients.slice(0, 3);
   return <>
-    <SectionTitle eyebrow="City Care Hospital" title="Good morning, care team" description="Outpatient overview and patient flow for today." action={<a href="/hospital-b" className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-blue-300">Open Koshi Valley ↗</a>} />
+    <SectionTitle eyebrow="City Care Hospital" title="Good morning, care team" description="Outpatient overview and patient flow for today." />
     {!demoEnabled && <Notice>Hospital-local API integration is pending. Patient and staff totals below are hidden until the City Care service is available. Enable the synthetic demo flag to preview its isolated fixtures.</Notice>}
     {demoEnabled && <Notice>Synthetic demo mode · City Care sample data only. Hospital API routes are placeholders and no live record exchange is active.</Notice>}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

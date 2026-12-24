@@ -33,7 +33,7 @@ function SignIn({ login, onSuccess }) {
 
 function Overview({ navigate, patients }) {
   return <>
-    <Heading label="Koshi Valley · morning handover" title="A steady start to the day" detail="A local clinic board for arrivals, round assignments, and today’s follow-up." action={<a href="/hospital-a" className="rounded-xl border border-[#d9d0c7] bg-white px-4 py-2.5 text-sm font-semibold hover:border-[#9a5632]">City Care Hospital ↗</a>} />
+    <Heading label="Koshi Valley · morning handover" title="A steady start to the day" detail="A local clinic board for arrivals, round assignments, and today’s follow-up." />
     <div className="grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
       <section className="overflow-hidden rounded-[1.75rem] bg-[#392e40] p-6 text-white sm:p-8"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#edc47f]">Care board · today</p><h2 className="mt-3 max-w-xl font-serif text-3xl font-bold leading-tight">Care moves at the pace of the people in the room.</h2><p className="mt-3 max-w-lg text-sm leading-6 text-white/70">Clinic rounds and local follow-up notes in one hospital workspace.</p></div><div className="rounded-2xl bg-[#e7ac4a] p-3 text-[#392e40]"><HospitalIcon name="grid" className="h-6 w-6" /></div></div>
         <div className="mt-7 grid grid-cols-3 gap-3">{[['Patients', demoEnabled ? patients.length : '—'], ['Clinicians', demoEnabled ? koshiClinicians.length : '—'], ['Today’s rounds', demoEnabled ? '06' : '—']].map(([label, value]) => <div key={label} className="rounded-2xl bg-white/10 p-4"><p className="text-2xl font-bold">{value}</p><p className="mt-1 text-xs text-white/70">{label}</p></div>)}</div>

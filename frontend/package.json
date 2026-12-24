@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev:city-care": "vite --mode city-care",
+    "dev:koshi-valley": "vite --mode koshi-valley",
     "build": "vite build",
     "preview": "vite preview"
   },
