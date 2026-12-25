@@ -23,7 +23,9 @@ import {
   VALID_SOURCES,
 } from '../../utils/constants.js';
 import { generateOpaqueToken, sha256Hex } from '../../utils/crypto.js';
+import { getMessages } from '../../i18n/messages.js';
 import { AppError, sendSuccess } from '../../utils/errors.js';
+import { resolveRequestLocale } from '../../utils/i18n.js';
 
 export const sharingRouter = express.Router();
 
@@ -291,8 +293,11 @@ sharingRouter.post('/claim-qr', requireAuth, requireRole('PROVIDER'), lookupLimi
         patientId: session.patient_id,
         sessionId: session.id,
         type: 'QR_CLAIMED',
-        title: 'Your QR code was scanned',
-        message: `${req.auth.providerName} (${req.auth.hospitalName}) scanned your sharing QR. Enter the OTP and approve or reject to proceed.`,
+        i18nKey: 'notif.qrClaimed',
+        params: {
+          providerName: req.auth.providerName,
+          hospitalName: req.auth.hospitalName,
+        },
       },
       client
     );
@@ -330,6 +335,7 @@ sharingRouter.post('/claim-qr', requireAuth, requireRole('PROVIDER'), lookupLimi
     await client.query('COMMIT');
 
     // NEVER return OTP or medical records to the provider!
+    const locale = req.locale || resolveRequestLocale(req);
     sendSuccess(res, {
       sessionId: session.id,
       initiationType: session.initiation_type,
@@ -341,7 +347,7 @@ sharingRouter.post('/claim-qr', requireAuth, requireRole('PROVIDER'), lookupLimi
       dateTo: session.date_to,
       durationMinutes: session.requested_duration_minutes,
       purpose: session.purpose,
-      message: 'QR verified and linked to your provider account. Waiting for patient OTP verification and explicit approval.',
+      message: getMessages(locale).sharing.qrClaimedMessage,
     });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -412,8 +418,13 @@ sharingRouter.post('/provider-request', requireAuth, requireRole('PROVIDER'), as
         patientId: patient.id,
         sessionId: session.id,
         type: 'ACCESS_REQUEST',
-        title: 'New record access request',
-        message: `${req.auth.providerName} (${req.auth.hospitalName}) requested access to ${categories.length} record category(ies) for: ${parsed.purpose.trim()}`,
+        i18nKey: 'notif.accessRequest',
+        params: {
+          providerName: req.auth.providerName,
+          hospitalName: req.auth.hospitalName,
+          count: categories.length,
+          purpose: parsed.purpose.trim(),
+        },
       },
       client
     );
@@ -451,6 +462,7 @@ sharingRouter.post('/provider-request', requireAuth, requireRole('PROVIDER'), as
     await client.query('COMMIT');
 
     // NEVER return OTP or records to provider!
+    const locale = req.locale || resolveRequestLocale(req);
     sendSuccess(
       res,
       {
@@ -464,7 +476,7 @@ sharingRouter.post('/provider-request', requireAuth, requireRole('PROVIDER'), as
         dateTo: session.date_to,
         durationMinutes: session.requested_duration_minutes,
         purpose: session.purpose,
-        message: 'Access request submitted. An OTP has been sent to the patient. Access stays blocked until OTP verification and explicit approval.',
+        message: getMessages(locale).sharing.providerRequestMessage,
       },
       201
     );
@@ -648,7 +660,13 @@ sharingRouter.post('/:id/verify-otp', requireAuth, requireRole('PATIENT'), otpLi
         decision: 'DENIED',
         reasonCode: result.reason,
       });
-      throw new AppError(result.reason === 'OTP_EXPIRED' ? 410 : 400, result.reason, result.message);
+      throw new AppError(
+        result.reason === 'OTP_EXPIRED' ? 410 : 400,
+        result.reason,
+        result.message,
+        undefined,
+        result.params
+      );
     }
 
     await pool.query(
@@ -667,10 +685,11 @@ sharingRouter.post('/:id/verify-otp', requireAuth, requireRole('PATIENT'), otpLi
       decision: 'ALLOWED',
     });
 
+    const locale = req.locale || resolveRequestLocale(req);
     sendSuccess(res, {
       sessionId: session.id,
       status: SESSION_STATUS.OTP_VERIFIED,
-      message: 'OTP verified. Please explicitly approve or reject this sharing request.',
+      message: getMessages(locale).sharing.otpVerifiedMessage,
     });
   } catch (err) {
     next(err);
@@ -764,8 +783,11 @@ sharingRouter.post('/:id/approve', requireAuth, requireRole('PATIENT'), async (r
         patientId: session.patient_id,
         sessionId: session.id,
         type: 'CONSENT_APPROVED',
-        title: 'Patient approved record access',
-        message: `${req.auth.swasthyaId} approved scoped access until ${accessExpiresAt.toISOString()}.`,
+        i18nKey: 'notif.consentApproved',
+        params: {
+          swasthyaId: req.auth.swasthyaId,
+          expiresAt: accessExpiresAt.toISOString(),
+        },
       },
       client
     );
@@ -847,8 +869,8 @@ sharingRouter.post('/:id/reject', requireAuth, requireRole('PATIENT'), async (re
           patientId: session.patient_id,
           sessionId: session.id,
           type: 'CONSENT_REJECTED',
-          title: 'Record access request rejected',
-          message: `Patient ${req.auth.swasthyaId} declined the sharing request.`,
+          i18nKey: 'notif.consentRejected',
+          params: { swasthyaId: req.auth.swasthyaId },
         },
         client
       );
@@ -918,8 +940,8 @@ sharingRouter.post('/:id/revoke', requireAuth, requireRole('PATIENT'), async (re
           patientId: session.patient_id,
           sessionId: session.id,
           type: 'CONSENT_REVOKED',
-          title: 'Record access revoked',
-          message: `Patient ${req.auth.swasthyaId} revoked access for this session.`,
+          i18nKey: 'notif.consentRevoked',
+          params: { swasthyaId: req.auth.swasthyaId },
         },
         client
       );
@@ -990,6 +1012,7 @@ sharingRouter.get('/:id/records', requireAuth, requireRole('PROVIDER'), async (r
       dateFrom: authz.effectiveDateFrom,
       dateTo: authz.effectiveDateTo,
       correlationId: req.params.id,
+      locale: req.locale || resolveRequestLocale(req),
     });
 
     await recordAudit({

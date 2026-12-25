@@ -3,10 +3,12 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Lock, RefreshCw, ShieldAlert } from 'lucide-react';
 import { DocumentViewerModal } from '../../components/DocumentViewerModal.jsx';
 import { RecordList, SourceStatusBanner } from '../../components/RecordList.jsx';
-import { CATEGORY_LABEL, SOURCE_META, api, formatDateTime, statusBadgeClass } from '../../services/api.js';
+import { useI18n } from '../../i18n/index.jsx';
+import { SOURCE_META, api, statusBadgeClass } from '../../services/api.js';
 
 export function SessionRecordsPage() {
   const { id } = useParams();
+  const { t, locale, formatDateTime } = useI18n();
   const [session, setSession] = useState(null);
   const [recordsData, setRecordsData] = useState(null);
   const [recordsError, setRecordsError] = useState('');
@@ -27,7 +29,7 @@ export function SessionRecordsPage() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, locale]);
 
   const fetchRecords = useCallback(async () => {
     setFetchingRecords(true);
@@ -41,7 +43,7 @@ export function SessionRecordsPage() {
     } finally {
       setFetchingRecords(false);
     }
-  }, [id]);
+  }, [id, locale]);
 
   useEffect(() => {
     loadSession().then((s) => {
@@ -61,7 +63,7 @@ export function SessionRecordsPage() {
     return () => clearInterval(timer);
   }, [session?.status, loadSession, fetchRecords]);
 
-  if (loading) return <div className="sw-card">Loading session...</div>;
+  if (loading) return <div className="sw-card">{t('sessionRecords.loading')}</div>;
   if (error) return <div className="sw-alert sw-alert-danger">{error}</div>;
   if (!session) return null;
 
@@ -75,22 +77,26 @@ export function SessionRecordsPage() {
     return '';
   };
 
+  const statusText = t(`statuses.${session.status}`) !== `statuses.${session.status}`
+    ? t(`statuses.${session.status}`)
+    : session.status;
+
   return (
     <div className="sw-stack">
       <div className="sw-between">
         <div>
           <Link to="/provider" className="sw-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 6 }}>
-            <ArrowLeft size={14} /> Back to Provider Dashboard
+            <ArrowLeft size={14} /> {t('common.backToProviderDashboard')}
           </Link>
           <div className="sw-row" style={{ marginBottom: 4 }}>
-            <span className={`sw-badge ${statusBadgeClass(session.status)}`}>{session.status}</span>
+            <span className={`sw-badge ${statusBadgeClass(session.status)}`}>{statusText}</span>
             <span className="sw-badge sw-badge-plum">
-              {session.initiationType === 'PATIENT_QR' ? 'Flow A: Patient QR' : 'Flow B: Doctor Request'}
+              {session.initiationType === 'PATIENT_QR' ? t('sessionRecords.flowA') : t('sessionRecords.flowB')}
             </span>
           </div>
           <h1 style={{ fontSize: 24 }}>{session.patient?.fullName}</h1>
           <div className="sw-muted">
-            Swasthya ID: <code>{session.patient?.swasthyaId}</code> · Purpose: {session.purpose}
+            {t('sessionRecords.swasthyaId')} <code>{session.patient?.swasthyaId}</code> · {t('sessionRecords.purpose')} {session.purpose}
           </div>
         </div>
 
@@ -103,30 +109,38 @@ export function SessionRecordsPage() {
               else await fetchRecords();
             }}
           >
-            <RefreshCw size={14} /> Refresh / Retrieve Records
+            <RefreshCw size={14} /> {t('sessionRecords.refreshRetrieve')}
           </button>
         </div>
       </div>
 
       <div className="sw-card">
         <div className="sw-stepper">
-          <span className={`sw-step ${stepState('PENDING_CONSENT')}`}>1. Request / QR Bound</span>
-          <span className={`sw-step ${stepState('OTP_VERIFIED')}`}>2. Patient OTP Verified</span>
-          <span className={`sw-step ${stepState('AUTHORIZED')}`}>3. Explicit Consent Approved</span>
+          <span className={`sw-step ${stepState('PENDING_CONSENT')}`}>{t('sessionRecords.step1')}</span>
+          <span className={`sw-step ${stepState('OTP_VERIFIED')}`}>{t('sessionRecords.step2')}</span>
+          <span className={`sw-step ${stepState('AUTHORIZED')}`}>{t('sessionRecords.step3')}</span>
         </div>
 
         <div style={{ fontSize: 13, marginTop: 10 }}>
-          <div><strong>Requested Sources:</strong> {(session.requestedSources || []).map((s) => SOURCE_META[s]?.label || s).join(', ')}</div>
-          <div style={{ marginTop: 4 }}><strong>Requested Categories:</strong> {(session.requestedCategories || []).map((c) => CATEGORY_LABEL[c] || c).join(', ')}</div>
+          <div>
+            <strong>{t('sessionRecords.requestedSources')}</strong>{' '}
+            {(session.requestedSources || []).map((s) => (SOURCE_META[s] ? t(`sources.${s}.label`) : s)).join(', ')}
+          </div>
+          <div style={{ marginTop: 4 }}>
+            <strong>{t('sessionRecords.requestedCategories')}</strong>{' '}
+            {(session.requestedCategories || []).map((c) => (t(`categories.${c}`) !== `categories.${c}` ? t(`categories.${c}`) : c)).join(', ')}
+          </div>
           {session.consent?.approvedSources && (
             <div style={{ marginTop: 4, color: '#136c58' }}>
               <CheckCircle2 size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-              <strong>Approved Sources:</strong> {session.consent.approvedSources.map((s) => SOURCE_META[s]?.short || s).join(', ')} ·{' '}
-              <strong>Approved Categories:</strong> {session.consent.approvedCategories.map((c) => CATEGORY_LABEL[c] || c).join(', ')}
+              <strong>{t('sessionRecords.approvedSources')}</strong>{' '}
+              {session.consent.approvedSources.map((s) => (SOURCE_META[s] ? t(`sources.${s}.short`) : s)).join(', ')} ·{' '}
+              <strong>{t('sessionRecords.approvedCategories')}</strong>{' '}
+              {session.consent.approvedCategories.map((c) => (t(`categories.${c}`) !== `categories.${c}` ? t(`categories.${c}`) : c)).join(', ')}
             </div>
           )}
           {session.accessExpiresAt && (
-            <div style={{ marginTop: 4 }} className="sw-muted">Access Expires: {formatDateTime(session.accessExpiresAt)}</div>
+            <div style={{ marginTop: 4 }} className="sw-muted">{t('sessionRecords.accessExpires')} {formatDateTime(session.accessExpiresAt)}</div>
           )}
         </div>
       </div>
@@ -135,7 +149,7 @@ export function SessionRecordsPage() {
         <div className="sw-alert sw-alert-danger" role="alert">
           <ShieldAlert size={18} style={{ flexShrink: 0 }} />
           <div>
-            <strong>Backend Authorization Blocked Retrieval</strong>
+            <strong>{t('sessionRecords.blockedHeader')}</strong>
             <div style={{ marginTop: 2 }}>{recordsError}</div>
           </div>
         </div>
@@ -145,21 +159,19 @@ export function SessionRecordsPage() {
         <div className="sw-card sw-empty">
           <Lock size={34} style={{ color: '#704a83', marginBottom: 8 }} />
           <div style={{ fontWeight: 700, fontSize: 16, color: '#24132f' }}>
-            Records are locked ({session.status})
+            {t('sessionRecords.lockedStatus', { status: statusText })}
           </div>
           <p className="sw-muted" style={{ maxWidth: 480, margin: '6px auto 0' }}>
-            {session.status === 'PENDING_CONSENT' && 'Waiting for the patient to enter their OTP and explicitly approve this request in their Swasthya ID Portal.'}
-            {session.status === 'OTP_VERIFIED' && 'Patient verified OTP, but explicit consent approval has not yet been granted. Records remain blocked.'}
-            {session.status === 'REJECTED' && 'The patient declined this sharing request.'}
-            {session.status === 'REVOKED' && 'The patient revoked access. Further retrieval is blocked by the backend.'}
-            {session.status === 'EXPIRED' && 'This sharing session has expired.'}
+            {t(`sessionRecords.lockReasons.${session.status}`) !== `sessionRecords.lockReasons.${session.status}`
+              ? t(`sessionRecords.lockReasons.${session.status}`)
+              : ''}
           </p>
         </div>
       )}
 
       {session.status === 'AUTHORIZED' && (
         <div>
-          {fetchingRecords && <div className="sw-card">Querying authorized sources via authenticated FHIR APIs...</div>}
+          {fetchingRecords && <div className="sw-card">{t('sessionRecords.fetchingRecords')}</div>}
           {recordsData && (
             <>
               <SourceStatusBanner

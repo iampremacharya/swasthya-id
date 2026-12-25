@@ -2,9 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import jsQR from 'jsqr';
 import { Camera, ScanLine, ShieldCheck, Upload } from 'lucide-react';
+import { useI18n } from '../../i18n/index.jsx';
 import { api } from '../../services/api.js';
 
 export function ScanQrPage() {
+  const { t } = useI18n();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [tokenInput, setTokenInput] = useState(params.get('token') || '');
@@ -18,7 +20,7 @@ export function ScanQrPage() {
   const stopCamera = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current.getTracks().forEach((tr) => tr.stop());
       streamRef.current = null;
     }
     setScanning(false);
@@ -75,7 +77,7 @@ export function ScanQrPage() {
         rafRef.current = requestAnimationFrame(tick);
       }, 100);
     } catch {
-      setError('Camera unavailable or permission denied. Upload a QR screenshot or paste the share URL/token below.');
+      setError(t('scanQr.cameraUnavailable'));
     }
   }
 
@@ -97,7 +99,7 @@ export function ScanQrPage() {
         setTokenInput(code.data);
         claimToken(code.data);
       } else {
-        setError('Could not detect a valid QR code in that image.');
+        setError(t('scanQr.invalidImageQr'));
       }
     };
     img.src = url;
@@ -106,31 +108,28 @@ export function ScanQrPage() {
   return (
     <div className="sw-stack">
       <div>
-        <span className="sw-badge sw-badge-plum" style={{ marginBottom: 6 }}>Flow A — Patient-Initiated QR</span>
-        <h1 style={{ fontSize: 25 }}>Scan Patient Sharing QR</h1>
-        <p className="sw-muted" style={{ margin: '4px 0 0' }}>
-          Scanning binds your authenticated provider identity and triggers an OTP to the patient.
-          No records are returned until the patient verifies OTP and explicitly approves.
-        </p>
+        <span className="sw-badge sw-badge-plum" style={{ marginBottom: 6 }}>{t('scanQr.badge')}</span>
+        <h1 style={{ fontSize: 25 }}>{t('scanQr.title')}</h1>
+        <p className="sw-muted" style={{ margin: '4px 0 0' }}>{t('scanQr.subtitle')}</p>
       </div>
 
       {error && <div className="sw-alert sw-alert-danger">{error}</div>}
 
       <div className="sw-grid-2">
         <div className="sw-card sw-stack" style={{ gap: 12 }}>
-          <h2 style={{ fontSize: 17 }}>Camera or Image Scanner</h2>
+          <h2 style={{ fontSize: 17 }}>{t('scanQr.scannerCardTitle')}</h2>
           {scanning ? (
             <>
               <video ref={videoRef} playsInline muted style={{ width: '100%', borderRadius: 12, background: '#19121f' }} />
-              <button type="button" className="sw-btn sw-btn-ghost" onClick={stopCamera}>Stop Camera</button>
+              <button type="button" className="sw-btn sw-btn-ghost" onClick={stopCamera}>{t('scanQr.stopCamera')}</button>
             </>
           ) : (
             <div className="sw-stack" style={{ gap: 10 }}>
               <button type="button" className="sw-btn sw-btn-primary" onClick={startCamera}>
-                <Camera size={16} /> Start Camera QR Scanner
+                <Camera size={16} /> {t('scanQr.startCamera')}
               </button>
               <label className="sw-btn sw-btn-ghost" style={{ cursor: 'pointer' }}>
-                <Upload size={16} /> Upload QR Code Image
+                <Upload size={16} /> {t('scanQr.uploadImage')}
                 <input type="file" accept="image/*" onChange={handleImageUpload} style={{ display: 'none' }} />
               </label>
             </div>
@@ -145,24 +144,24 @@ export function ScanQrPage() {
             claimToken(tokenInput);
           }}
         >
-          <h2 style={{ fontSize: 17 }}>Paste Share URL or Opaque Token</h2>
+          <h2 style={{ fontSize: 17 }}>{t('scanQr.pasteCardTitle')}</h2>
           <div className="sw-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="qr-token-input">QR Link or Token</label>
+            <label htmlFor="qr-token-input">{t('scanQr.tokenLabel')}</label>
             <textarea
               id="qr-token-input"
               rows={4}
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
-              placeholder="http://localhost:5173/provider/scan?token=..."
+              placeholder={t('scanQr.tokenPlaceholder')}
               required
             />
           </div>
           <div className="sw-alert sw-alert-info">
             <ShieldCheck size={16} style={{ flexShrink: 0 }} />
-            <span>QR scanning alone NEVER unlocks clinical records. The patient receives an OTP and approval prompt.</span>
+            <span>{t('scanQr.securityNotice')}</span>
           </div>
           <button type="submit" className="sw-btn sw-btn-mint" disabled={busy || !tokenInput.trim()}>
-            <ScanLine size={16} /> {busy ? 'Verifying QR...' : 'Claim QR & Send Patient OTP'}
+            <ScanLine size={16} /> {busy ? t('scanQr.verifying') : t('scanQr.claimBtn')}
           </button>
         </form>
       </div>

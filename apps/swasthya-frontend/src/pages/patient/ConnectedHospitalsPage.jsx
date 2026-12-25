@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Building2, CheckCircle2, Clock, Database, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
-import { api, formatDateTime } from '../../services/api.js';
+import { useI18n } from '../../i18n/index.jsx';
+import { api } from '../../services/api.js';
 
 export function ConnectedHospitalsPage() {
+  const { t, locale, formatDateTime } = useI18n();
   const [hospitals, setHospitals] = useState([]);
   const [linkRequests, setLinkRequests] = useState([]);
   const [otpInputs, setOtpInputs] = useState({});
@@ -22,7 +24,7 @@ export function ConnectedHospitalsPage() {
     } catch (err) {
       setError(err.message);
     }
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     load();
@@ -38,7 +40,7 @@ export function ConnectedHospitalsPage() {
         method: 'POST',
         body: JSON.stringify({ otp }),
       });
-      setNotice(`${res.hospitalName} (${res.externalPatientId}) is now linked. Remember: identity linking does NOT automatically grant consent to share records.`);
+      setNotice(t('hospitals.linkVerifiedNotice', { hospital: res.hospitalName, externalId: res.externalPatientId }));
       await load();
     } catch (err) {
       setError(err.message);
@@ -53,7 +55,7 @@ export function ConnectedHospitalsPage() {
     setBusyId(id);
     try {
       await api(`/api/patients/me/link-requests/${id}/resend-otp`, { method: 'POST' });
-      setNotice('New simulated verification OTP generated.');
+      setNotice(t('hospitals.resendSuccess'));
       await load();
     } catch (err) {
       setError(err.message);
@@ -68,7 +70,7 @@ export function ConnectedHospitalsPage() {
     setBusyId(id);
     try {
       await api(`/api/patients/me/link-requests/${id}/reject`, { method: 'POST' });
-      setNotice('Linking request rejected. The hospital’s local registration remains intact and unlinked.');
+      setNotice(t('hospitals.rejectSuccess'));
       await load();
     } catch (err) {
       setError(err.message);
@@ -79,18 +81,21 @@ export function ConnectedHospitalsPage() {
 
   const pendingLinks = linkRequests.filter((r) => r.status === 'PENDING_VERIFICATION');
 
+  const statusText = (s) => (t(`statuses.${s}`) !== `statuses.${s}` ? t(`statuses.${s}`) : s);
+
   return (
     <div className="sw-stack">
       <div className="sw-between">
         <div>
-          <h1 style={{ fontSize: 25 }}>Connected Hospitals & Identity Mappings</h1>
+          <h1 style={{ fontSize: 25 }}>{t('hospitals.title')}</h1>
           <p className="sw-muted" style={{ margin: '4px 0 0' }}>
-            Swasthya ID links your identity only after explicit verification — never by name, phone, or DOB matching alone.
-            Linking identity and consenting to share medical records are <strong>separate</strong> actions.
+            {t('hospitals.subtitlePrefix')}
+            <strong>{t('hospitals.subtitleStrong')}</strong>
+            {t('hospitals.subtitleSuffix')}
           </p>
         </div>
         <button type="button" className="sw-btn sw-btn-ghost sw-btn-sm" onClick={load}>
-          <RefreshCw size={14} /> Check Availability & Refresh
+          <RefreshCw size={14} /> {t('hospitals.refreshBtn')}
         </button>
       </div>
 
@@ -99,18 +104,18 @@ export function ConnectedHospitalsPage() {
 
       {pendingLinks.length > 0 && (
         <div className="sw-stack" style={{ gap: 12 }}>
-          <h2 style={{ fontSize: 18 }}>Pending Hospital Linking Confirmations ({pendingLinks.length})</h2>
+          <h2 style={{ fontSize: 18 }}>{t('hospitals.pendingTitle', { count: pendingLinks.length })}</h2>
           {pendingLinks.map((lr) => (
             <div key={lr.id} className="sw-card sw-stack" style={{ gap: 10, borderColor: '#d49428' }}>
               <div className="sw-between">
                 <div>
                   <div className="sw-row" style={{ marginBottom: 4 }}>
-                    <span className="sw-badge sw-badge-warn"><Clock size={12} /> PENDING_VERIFICATION</span>
-                    <span className="sw-badge sw-badge-plum">Identity Link Only (No Share Consent)</span>
+                    <span className="sw-badge sw-badge-warn"><Clock size={12} /> {statusText('PENDING_VERIFICATION')}</span>
+                    <span className="sw-badge sw-badge-plum">{t('hospitals.identityLinkOnly')}</span>
                   </div>
                   <h3 style={{ fontSize: 17 }}>{lr.hospitalName}</h3>
                   <div className="sw-muted">
-                    Local Hospital ID: <code>{lr.externalPatientId}</code> · Initiated by: {lr.initiatedByStaff} · Expires: {formatDateTime(lr.expiresAt)}
+                    {t('hospitals.localHospitalId')} <code>{lr.externalPatientId}</code> · {t('hospitals.initiatedBy')} {lr.initiatedByStaff} · {t('hospitals.expires')} {formatDateTime(lr.expiresAt)}
                   </div>
                 </div>
               </div>
@@ -119,26 +124,26 @@ export function ConnectedHospitalsPage() {
                 <div className="sw-demo-otp">
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 12.5, color: '#9a5b08' }}>
-                      SIMULATED DEMO VERIFICATION OTP ({lr.destinationMasked})
+                      {t('hospitals.demoOtpHeader', { dest: lr.destinationMasked })}
                     </div>
                     <div className="sw-muted" style={{ fontSize: 11.5 }}>
-                      Hackathon MVP only — no real SMS was sent. Hidden when NODE_ENV=production.
+                      {t('hospitals.demoOtpNote')}
                     </div>
                   </div>
                   <span className="sw-otp-code">{lr.demoOtp.code}</span>
                 </div>
               ) : (
                 <div className="sw-alert sw-alert-info">
-                  <ShieldAlert size={16} /> Verification code sent to {lr.destinationMasked}.
+                  <ShieldAlert size={16} /> {t('hospitals.otpSentTo', { dest: lr.destinationMasked })}
                 </div>
               )}
 
               <div className="sw-row">
                 <input
-                  aria-label="6-digit linking verification code"
+                  aria-label={t('hospitals.otpInputAria')}
                   value={otpInputs[lr.id] || ''}
                   onChange={(e) => setOtpInputs({ ...otpInputs, [lr.id]: e.target.value.replace(/\D/g, '').slice(0, 6) })}
-                  placeholder="Enter 6-digit code"
+                  placeholder={t('hospitals.otpPlaceholder')}
                   maxLength={6}
                   style={{ maxWidth: 190, padding: '10px 12px', borderRadius: 9, border: '1px solid #e6e0ea', letterSpacing: '0.18em', fontWeight: 700 }}
                 />
@@ -148,13 +153,13 @@ export function ConnectedHospitalsPage() {
                   disabled={busyId === lr.id || (otpInputs[lr.id] || '').length !== 6}
                   onClick={() => verifyRequest(lr.id)}
                 >
-                  <CheckCircle2 size={14} /> Verify & Confirm Link
+                  <CheckCircle2 size={14} /> {t('hospitals.verifyConfirmLink')}
                 </button>
                 <button type="button" className="sw-btn sw-btn-ghost sw-btn-sm" disabled={busyId === lr.id} onClick={() => resendOtp(lr.id)}>
-                  <RefreshCw size={13} /> Resend Code
+                  <RefreshCw size={13} /> {t('hospitals.resendCode')}
                 </button>
                 <button type="button" className="sw-btn sw-btn-danger-outline sw-btn-sm" disabled={busyId === lr.id} onClick={() => rejectRequest(lr.id)}>
-                  <XCircle size={14} /> Reject
+                  <XCircle size={14} /> {t('hospitals.reject')}
                 </button>
               </div>
             </div>
@@ -175,23 +180,36 @@ export function ConnectedHospitalsPage() {
               </div>
               <div className="sw-row" style={{ gap: 6 }}>
                 <span className={`sw-badge ${h.linkStatus === 'VERIFIED' ? 'sw-badge-mint' : h.linkStatus === 'PENDING_VERIFICATION' ? 'sw-badge-warn' : 'sw-badge-neutral'}`}>
-                  {h.linkStatus === 'VERIFIED' ? <><CheckCircle2 size={12} /> Verified</> : h.linkStatus === 'PENDING_VERIFICATION' ? <><Clock size={12} /> Pending</> : 'Not Linked'}
+                  {h.linkStatus === 'VERIFIED' ? (
+                    <><CheckCircle2 size={12} /> {t('hospitals.verified')}</>
+                  ) : h.linkStatus === 'PENDING_VERIFICATION' ? (
+                    <><Clock size={12} /> {t('hospitals.pending')}</>
+                  ) : (
+                    t('hospitals.notLinked')
+                  )}
                 </span>
                 <span className={`sw-badge ${h.availability === 'ONLINE' ? 'sw-badge-mint' : h.availability === 'UNAVAILABLE' ? 'sw-badge-danger' : 'sw-badge-neutral'}`}>
-                  {h.availability}
+                  {statusText(h.availability)}
                 </span>
               </div>
             </div>
             <div style={{ fontSize: 13, color: '#625b6b' }}>
-              <div><Database size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />Integration Mode: <code>{h.integrationMode}</code></div>
+              <div><Database size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />{t('hospitals.integrationMode')} <code>{h.integrationMode}</code></div>
               <div style={{ marginTop: 6 }}>
-                Local Patient ID: {h.localPatientId ? <code>{h.localPatientId}</code> : h.pendingExternalPatientId ? <><code>{h.pendingExternalPatientId}</code> (awaiting confirmation)</> : 'No mapping on file'}
+                {t('hospitals.localPatientId')}{' '}
+                {h.localPatientId ? (
+                  <code>{h.localPatientId}</code>
+                ) : h.pendingExternalPatientId ? (
+                  <><code>{h.pendingExternalPatientId}</code> {t('hospitals.awaitingConfirmation')}</>
+                ) : (
+                  t('hospitals.noMappingOnFile')
+                )}
               </div>
-              {h.verifiedAt && <div className="sw-muted" style={{ marginTop: 4 }}>Verified: {formatDateTime(h.verifiedAt)}</div>}
+              {h.verifiedAt && <div className="sw-muted" style={{ marginTop: 4 }}>{t('hospitals.verifiedAt')} {formatDateTime(h.verifiedAt)}</div>}
               {h.availability === 'UNAVAILABLE' && (
                 <div className="sw-alert sw-alert-warn" style={{ marginTop: 10 }}>
                   <ShieldAlert size={15} style={{ flexShrink: 0 }} />
-                  <div>{h.availabilityMessage || 'Hospital is currently offline. Your identity mapping and consents are preserved.'}</div>
+                  <div>{h.availabilityMessage || t('hospitals.offlineDefault')}</div>
                 </div>
               )}
             </div>
@@ -201,16 +219,24 @@ export function ConnectedHospitalsPage() {
 
       {linkRequests.length > 0 && (
         <div className="sw-card">
-          <h3 style={{ fontSize: 15, marginBottom: 10 }}>Linking Request History</h3>
+          <h3 style={{ fontSize: 15, marginBottom: 10 }}>{t('hospitals.historyTitle')}</h3>
           <div className="sw-table-wrap">
             <table className="sw-table">
-              <thead><tr><th>Hospital</th><th>Local ID</th><th>Status</th><th>Requested</th><th>Decided</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>{t('hospitals.colHospital')}</th>
+                  <th>{t('hospitals.colLocalId')}</th>
+                  <th>{t('hospitals.colStatus')}</th>
+                  <th>{t('hospitals.colRequested')}</th>
+                  <th>{t('hospitals.colDecided')}</th>
+                </tr>
+              </thead>
               <tbody>
                 {linkRequests.map((lr) => (
                   <tr key={lr.id}>
                     <td>{lr.hospitalName}</td>
                     <td><code>{lr.externalPatientId}</code></td>
-                    <td><span className={`sw-badge ${lr.status === 'VERIFIED' ? 'sw-badge-mint' : lr.status === 'PENDING_VERIFICATION' ? 'sw-badge-warn' : 'sw-badge-danger'}`}>{lr.status}</span></td>
+                    <td><span className={`sw-badge ${lr.status === 'VERIFIED' ? 'sw-badge-mint' : lr.status === 'PENDING_VERIFICATION' ? 'sw-badge-warn' : 'sw-badge-danger'}`}>{statusText(lr.status)}</span></td>
                     <td>{formatDateTime(lr.createdAt)}</td>
                     <td>{formatDateTime(lr.decidedAt || lr.verifiedAt)}</td>
                   </tr>

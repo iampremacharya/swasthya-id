@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCircle2, Clock, Edit3, Phone, ShieldAlert, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth.jsx';
-import { api, formatDateTime, statusBadgeClass } from '../../services/api.js';
+import { useI18n } from '../../i18n/index.jsx';
+import { api, statusBadgeClass } from '../../services/api.js';
 
 const EMPTY_CONTACT = { name: '', relationship: '', phone: '', notifyEnabled: false };
 
@@ -9,24 +10,25 @@ function hasStructuredContact(ec) {
   return Boolean(ec && (ec.hasContact ?? (String(ec.name || '').trim() && String(ec.phone || '').trim())));
 }
 
-function validateContactForm(form) {
+function validateContactForm(form, t) {
   const name = String(form?.name || '').trim().replace(/\s+/g, ' ');
   const relationship = String(form?.relationship || '').trim().replace(/\s+/g, ' ');
   const phone = String(form?.phone || '').trim().replace(/\s+/g, ' ');
   const digits = phone.replace(/\D/g, '');
 
-  if (!name) return 'Enter the emergency contact name.';
-  if (name.length < 2 || name.length > 120) return 'Emergency contact name must be between 2 and 120 characters.';
-  if (relationship.length > 60) return 'Relationship must be 60 characters or fewer.';
-  if (!phone) return 'Enter a phone number for the emergency contact.';
+  if (!name) return t('emergencySettings.errNameRequired');
+  if (name.length < 2 || name.length > 120) return t('emergencySettings.errNameLength');
+  if (relationship.length > 60) return t('emergencySettings.errRelLength');
+  if (!phone) return t('emergencySettings.errPhoneRequired');
   if (!/^[+\d][\d\s()-]{6,31}$/.test(phone) || digits.length < 7 || digits.length > 15) {
-    return 'Enter a valid phone number (7 to 15 digits).';
+    return t('emergencySettings.errPhoneInvalid');
   }
   return null;
 }
 
 export function EmergencySettingsPage() {
   const { refresh } = useAuth();
+  const { t, locale, formatDateTime, renderNotification } = useI18n();
   const [settings, setSettings] = useState(null);
   const [history, setHistory] = useState({ requests: [], notifications: [] });
   const [loading, setLoading] = useState(true);
@@ -83,7 +85,7 @@ export function EmergencySettingsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     load();
@@ -112,8 +114,8 @@ export function EmergencySettingsPage() {
       await refresh();
       setNotice(
         res.emergencyAccessEnabled
-          ? 'Emergency Access is now ENABLED for future authorized doctor emergency requests.'
-          : `Emergency Access is now DISABLED. All future emergency-profile requests will be denied with no override.${res.revokedActiveSessions ? ` ${res.revokedActiveSessions} active session(s) revoked immediately.` : ''}`
+          ? t('emergencySettings.enabledNotice')
+          : `${t('emergencySettings.disabledNotice')}${res.revokedActiveSessions ? t('emergencySettings.disabledRevokedSuffix', { count: res.revokedActiveSessions }) : ''}`
       );
     } catch (err) {
       setError(err.message);
@@ -127,7 +129,7 @@ export function EmergencySettingsPage() {
     setContactError('');
     setContactNotice('');
 
-    const validationErr = validateContactForm(contact);
+    const validationErr = validateContactForm(contact, t);
     if (validationErr) {
       setContactError(validationErr);
       return;
@@ -146,14 +148,14 @@ export function EmergencySettingsPage() {
         }),
       });
       if (!res || !res.name || !res.phone) {
-        throw new Error('Server did not confirm emergency contact persistence.');
+        throw new Error(t('emergencySettings.errPersistContact'));
       }
       await load();
       setIsEditingContact(false);
       setConfirmRemoveContact(false);
-      setContactNotice(wasEditingExisting ? 'Emergency contact updated.' : 'Emergency contact saved.');
+      setContactNotice(wasEditingExisting ? t('emergencySettings.contactUpdated') : t('emergencySettings.contactSaved'));
     } catch (err) {
-      setContactError(err.message || 'Unable to save emergency contact.');
+      setContactError(err.message || t('emergencySettings.errSaveContact'));
     } finally {
       setSavingContact(false);
     }
@@ -195,30 +197,29 @@ export function EmergencySettingsPage() {
         method: 'DELETE',
       });
       if (res?.hasContact) {
-        throw new Error('Server did not confirm emergency contact removal.');
+        throw new Error(t('emergencySettings.errRemoveConfirm'));
       }
       setConfirmRemoveContact(false);
       setIsEditingContact(false);
       await load();
-      setContactNotice('Emergency contact removed.');
+      setContactNotice(t('emergencySettings.contactRemoved'));
     } catch (err) {
-      setContactError(err.message || 'Unable to remove emergency contact.');
+      setContactError(err.message || t('emergencySettings.errRemoveContact'));
     } finally {
       setRemovingContact(false);
     }
   }
 
-  if (loading) return <div className="sw-card">Loading emergency access settings...</div>;
+  if (loading) return <div className="sw-card">{t('emergencySettings.loading')}</div>;
 
   const enabled = Boolean(settings?.emergencyAccessEnabled);
+  const statusText = (s) => (t(`statuses.${s}`) !== `statuses.${s}` ? t(`statuses.${s}`) : s);
 
   return (
     <div className="sw-stack">
       <div>
-        <h1 style={{ fontSize: 25 }}>Emergency Access & Optional Contact</h1>
-        <p className="sw-muted" style={{ margin: '4px 0 0' }}>
-          Account settings for the predefined 5-category emergency profile. Completely separate from regular medical-record sharing consent.
-        </p>
+        <h1 style={{ fontSize: 25 }}>{t('emergencySettings.title')}</h1>
+        <p className="sw-muted" style={{ margin: '4px 0 0' }}>{t('emergencySettings.subtitle')}</p>
       </div>
 
       {error && <div className="sw-alert sw-alert-danger">{error}</div>}
@@ -229,16 +230,16 @@ export function EmergencySettingsPage() {
           <div>
             <div className="sw-row" style={{ marginBottom: 6 }}>
               {enabled ? (
-                <span className="sw-badge sw-badge-mint"><ShieldCheck size={13} /> EMERGENCY ACCESS ENABLED</span>
+                <span className="sw-badge sw-badge-mint"><ShieldCheck size={13} /> {t('emergencySettings.enabledBadge')}</span>
               ) : (
-                <span className="sw-badge sw-badge-danger"><ShieldOff size={13} /> EMERGENCY ACCESS DISABLED</span>
+                <span className="sw-badge sw-badge-danger"><ShieldOff size={13} /> {t('emergencySettings.disabledBadge')}</span>
               )}
-              <span className="sw-badge sw-badge-plum"><Clock size={12} /> 30-Minute Session Limit</span>
+              <span className="sw-badge sw-badge-plum"><Clock size={12} /> {t('emergencySettings.sessionLimitBadge')}</span>
             </div>
-            <h2 style={{ fontSize: 19 }}>Predefined Emergency Profile Access</h2>
+            <h2 style={{ fontSize: 19 }}>{t('emergencySettings.sectionTitle')}</h2>
             {settings?.emergencyAccessUpdatedAt && (
               <div className="sw-muted" style={{ marginTop: 2 }}>
-                Last updated: {formatDateTime(settings.emergencyAccessUpdatedAt)}
+                {t('emergencySettings.lastUpdated')} {formatDateTime(settings.emergencyAccessUpdatedAt)}
               </div>
             )}
           </div>
@@ -246,11 +247,11 @@ export function EmergencySettingsPage() {
           <div className="sw-row">
             {enabled ? (
               <button type="button" className="sw-btn sw-btn-danger-outline" onClick={() => openConfirm(false)}>
-                <ShieldOff size={15} /> Disable Emergency Access
+                <ShieldOff size={15} /> {t('emergencySettings.disableBtn')}
               </button>
             ) : (
               <button type="button" className="sw-btn sw-btn-mint" onClick={() => openConfirm(true)}>
-                <ShieldCheck size={15} /> Enable Emergency Access
+                <ShieldCheck size={15} /> {t('emergencySettings.enableBtn')}
               </button>
             )}
           </div>
@@ -258,9 +259,9 @@ export function EmergencySettingsPage() {
 
         <div className="sw-grid-2" style={{ marginTop: 18 }}>
           <div style={{ padding: 14, borderRadius: 10, background: '#faf9fc', border: '1px solid #e6e0ea' }}>
-            <strong style={{ fontSize: 13, color: '#24132f' }}>Included Categories (One Complete Profile)</strong>
+            <strong style={{ fontSize: 13, color: '#24132f' }}>{t('emergencySettings.includedTitle')}</strong>
             <p className="sw-muted" style={{ margin: '4px 0 8px', fontSize: 12 }}>
-              You enable or disable the entire profile as one choice. Individual categories cannot be turned on or off separately.
+              {t('emergencySettings.includedDesc')}
             </p>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
               {(settings?.includedCategories || []).map((c) => (
@@ -268,17 +269,18 @@ export function EmergencySettingsPage() {
               ))}
             </ul>
             <p className="sw-muted" style={{ margin: '8px 0 0', fontSize: 12 }}>
-              <strong>Never exposed:</strong> complete medical history, general lab reports, all prescriptions, full clinical notes, or unrelated uploaded documents.
+              <strong>{t('emergencySettings.neverExposedLabel')}</strong>
+              {t('emergencySettings.neverExposedText')}
             </p>
           </div>
 
           <div style={{ padding: 14, borderRadius: 10, background: '#faf9fc', border: '1px solid #e6e0ea' }}>
-            <strong style={{ fontSize: 13, color: '#24132f' }}>Strict Authorization Rules</strong>
+            <strong style={{ fontSize: 13, color: '#24132f' }}>{t('emergencySettings.rulesTitle')}</strong>
             <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 12.5, color: '#49265c' }}>
-              <li style={{ marginBottom: 4 }}><strong>Who can request access:</strong> Only authenticated, authorized doctors (not nurses, lab staff, or admins) at active trusted hospitals who submit an emergency reason and justification.</li>
-              <li style={{ marginBottom: 4 }}><strong>30-minute session:</strong> Access starts when authorized and expires automatically on the server after exactly 30 minutes. Refreshing the page does not reset the timer. Each doctor must authenticate separately.</li>
-              <li style={{ marginBottom: 4 }}><strong>When Disabled:</strong> Emergency access is strictly denied. No doctor override, emergency-contact OTP override, or administrator bypass exists.</li>
-              <li><strong>Audit & alerts:</strong> Every allowed and denied request is recorded in an immutable audit log. You receive a non-sensitive alert whenever access is granted.</li>
+              <li style={{ marginBottom: 4 }}><strong>{t('emergencySettings.rule1Lead')}</strong>{t('emergencySettings.rule1Text')}</li>
+              <li style={{ marginBottom: 4 }}><strong>{t('emergencySettings.rule2Lead')}</strong>{t('emergencySettings.rule2Text')}</li>
+              <li style={{ marginBottom: 4 }}><strong>{t('emergencySettings.rule3Lead')}</strong>{t('emergencySettings.rule3Text')}</li>
+              <li><strong>{t('emergencySettings.rule4Lead')}</strong>{t('emergencySettings.rule4Text')}</li>
             </ul>
           </div>
         </div>
@@ -288,16 +290,24 @@ export function EmergencySettingsPage() {
         <div className="sw-between" style={{ marginBottom: 10 }}>
           <div>
             <h2 style={{ fontSize: 18, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Phone size={18} /> Optional Emergency Contact
+              <Phone size={18} /> {t('emergencySettings.contactTitle')}
             </h2>
             <p className="sw-muted" style={{ margin: '4px 0 0' }}>
-              Informational contact and notification preference only. This contact does <strong>not</strong> need a Swasthya ID account, does <strong>not</strong> authenticate doctors, does <strong>not</strong> authorize emergency access, receives <strong>no</strong> medical records, and is not required during emergencies.
+              {t('emergencySettings.contactDescPrefix')}
+              <strong>{t('emergencySettings.contactDescNot1')}</strong>
+              {t('emergencySettings.contactDescMid1')}
+              <strong>{t('emergencySettings.contactDescNot1')}</strong>
+              {t('emergencySettings.contactDescMid2')}
+              <strong>{t('emergencySettings.contactDescNot1')}</strong>
+              {t('emergencySettings.contactDescMid3')}
+              <strong>{t('emergencySettings.contactDescNo')}</strong>
+              {t('emergencySettings.contactDescSuffix')}
             </p>
           </div>
           {savedContact && !isEditingContact && (
             <div className="sw-row">
               <button type="button" className="sw-btn sw-btn-ghost sw-btn-sm" onClick={startEditContact}>
-                <Edit3 size={14} /> Edit
+                <Edit3 size={14} /> {t('common.edit')}
               </button>
               <button
                 type="button"
@@ -308,7 +318,7 @@ export function EmergencySettingsPage() {
                   setConfirmRemoveContact(true);
                 }}
               >
-                <Trash2 size={14} /> Remove Contact
+                <Trash2 size={14} /> {t('emergencySettings.removeContactBtn')}
               </button>
             </div>
           )}
@@ -319,7 +329,11 @@ export function EmergencySettingsPage() {
 
         {!savedContact && settings?.emergencyContact?.legacyTextNote && (
           <div className="sw-alert sw-alert-info" style={{ marginBottom: 12 }}>
-            Legacy registration note on file: <strong>{settings.emergencyContact.legacyTextNote}</strong>. Add structured details below if you want to save an optional emergency contact.
+            <div>
+              {t('emergencySettings.legacyNotePrefix')}
+              <strong>{settings.emergencyContact.legacyTextNote}</strong>
+              {t('emergencySettings.legacyNoteSuffix')}
+            </div>
           </div>
         )}
 
@@ -338,23 +352,23 @@ export function EmergencySettingsPage() {
                   <div style={{ fontSize: 16, fontWeight: 700, color: '#24132f' }}>{savedContact.name}</div>
                   {savedContact.relationship && (
                     <div className="sw-muted" style={{ marginTop: 2 }}>
-                      Relationship: {savedContact.relationship}
+                      {t('emergencySettings.relationshipLabel', { rel: savedContact.relationship })}
                     </div>
                   )}
                 </div>
                 <span className={`sw-badge ${savedContact.notifyEnabled ? 'sw-badge-mint' : 'sw-badge-neutral'}`}>
-                  <Bell size={12} /> {savedContact.notifyEnabled ? 'Notifications Enabled' : 'Notifications Disabled'}
+                  <Bell size={12} /> {savedContact.notifyEnabled ? t('emergencySettings.notifEnabled') : t('emergencySettings.notifDisabled')}
                 </span>
               </div>
 
               <div className="sw-row" style={{ gap: 16, fontSize: 13.5 }}>
                 <span>
                   <Phone size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-                  <strong>Phone:</strong> {savedContact.phone}
+                  <strong>{t('emergencySettings.phoneLabel')}</strong> {savedContact.phone}
                 </span>
                 {savedContact.updatedAt && (
                   <span className="sw-muted">
-                    Saved: {formatDateTime(savedContact.updatedAt)}
+                    {t('emergencySettings.savedLabel')} {formatDateTime(savedContact.updatedAt)}
                   </span>
                 )}
               </div>
@@ -363,9 +377,9 @@ export function EmergencySettingsPage() {
             {confirmRemoveContact && (
               <div className="sw-alert sw-alert-danger" role="alert" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
                 <div>
-                  <strong>Remove saved emergency contact?</strong>
+                  <strong>{t('emergencySettings.removeConfirmTitle')}</strong>
                   <div style={{ fontSize: 12, marginTop: 2 }}>
-                    This removes {savedContact.name} ({savedContact.phone}) and disables emergency-contact notifications.
+                    {t('emergencySettings.removeConfirmDesc', { name: savedContact.name, phone: savedContact.phone })}
                   </div>
                 </div>
                 <div className="sw-row">
@@ -375,7 +389,7 @@ export function EmergencySettingsPage() {
                     disabled={removingContact}
                     onClick={() => setConfirmRemoveContact(false)}
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                   <button
                     type="button"
@@ -383,7 +397,7 @@ export function EmergencySettingsPage() {
                     disabled={removingContact}
                     onClick={confirmRemoveSavedContact}
                   >
-                    {removingContact ? 'Removing...' : 'Confirm Remove'}
+                    {removingContact ? t('emergencySettings.removing') : t('emergencySettings.confirmRemove')}
                   </button>
                 </div>
               </div>
@@ -393,31 +407,31 @@ export function EmergencySettingsPage() {
           <form onSubmit={saveContact} noValidate>
             <div className="sw-grid-3">
               <div className="sw-field" style={{ marginBottom: 0 }}>
-                <label htmlFor="ec-name">Contact Name *</label>
+                <label htmlFor="ec-name">{t('emergencySettings.contactNameLabel')}</label>
                 <input
                   id="ec-name"
                   value={contact.name}
                   onChange={(e) => setContact({ ...contact, name: e.target.value })}
-                  placeholder="e.g. Sunita Shrestha"
+                  placeholder={t('emergencySettings.contactNamePlaceholder')}
                   required
                 />
               </div>
               <div className="sw-field" style={{ marginBottom: 0 }}>
-                <label htmlFor="ec-rel">Relationship (optional)</label>
+                <label htmlFor="ec-rel">{t('emergencySettings.contactRelLabel')}</label>
                 <input
                   id="ec-rel"
                   value={contact.relationship}
                   onChange={(e) => setContact({ ...contact, relationship: e.target.value })}
-                  placeholder="e.g. Spouse / Parent / Sibling"
+                  placeholder={t('emergencySettings.contactRelPlaceholder')}
                 />
               </div>
               <div className="sw-field" style={{ marginBottom: 0 }}>
-                <label htmlFor="ec-phone">Phone Number *</label>
+                <label htmlFor="ec-phone">{t('emergencySettings.contactPhoneLabel')}</label>
                 <input
                   id="ec-phone"
                   value={contact.phone}
                   onChange={(e) => setContact({ ...contact, phone: e.target.value })}
-                  placeholder="+977-98XXXXXXXX"
+                  placeholder={t('emergencySettings.contactPhonePlaceholder')}
                   required
                 />
               </div>
@@ -443,20 +457,20 @@ export function EmergencySettingsPage() {
                 style={{ marginTop: 2 }}
               />
               <span style={{ fontSize: 13 }}>
-                <strong>Allow emergency-access notifications to this contact</strong>
+                <strong>{t('emergencySettings.allowNotifLabel')}</strong>
                 <div className="sw-muted" style={{ fontSize: 12 }}>
-                  If enabled, they receive a non-sensitive alert (hospital name & access time only — never blood group, allergies, medications, or diagnoses) when emergency access is granted.
+                  {t('emergencySettings.allowNotifDesc')}
                 </div>
               </span>
             </label>
 
             <div className="sw-row" style={{ marginTop: 14 }}>
               <button type="submit" className="sw-btn sw-btn-primary" disabled={savingContact}>
-                <CheckCircle2 size={15} /> {savingContact ? 'Saving...' : savedContact ? 'Save Changes' : 'Save Emergency Contact'}
+                <CheckCircle2 size={15} /> {savingContact ? t('emergencySettings.saving') : savedContact ? t('emergencySettings.saveChanges') : t('emergencySettings.saveContact')}
               </button>
               {savedContact && (
                 <button type="button" className="sw-btn sw-btn-ghost" disabled={savingContact} onClick={cancelEditContact}>
-                  Cancel
+                  {t('common.cancel')}
                 </button>
               )}
             </div>
@@ -467,27 +481,32 @@ export function EmergencySettingsPage() {
       <div className="sw-grid-2">
         <div className="sw-card">
           <h2 style={{ fontSize: 16, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 7 }}>
-            <ShieldAlert size={16} /> Emergency Access Requests (Read-Only)
+            <ShieldAlert size={16} /> {t('emergencySettings.reqTableTitle')}
           </h2>
           {history.requests.length === 0 ? (
-            <div className="sw-muted">No emergency access requests recorded.</div>
+            <div className="sw-muted">{t('emergencySettings.noRequests')}</div>
           ) : (
             <div className="sw-table-wrap">
               <table className="sw-table">
                 <thead>
-                  <tr><th>Time</th><th>Hospital / Doctor</th><th>Decision</th><th>Session</th></tr>
+                  <tr>
+                    <th>{t('emergencySettings.colTime')}</th>
+                    <th>{t('emergencySettings.colHospitalDoctor')}</th>
+                    <th>{t('emergencySettings.colDecision')}</th>
+                    <th>{t('emergencySettings.colSession')}</th>
+                  </tr>
                 </thead>
                 <tbody>
                   {history.requests.map((r) => (
                     <tr key={r.id}>
                       <td>{formatDateTime(r.created_at)}</td>
                       <td>
-                        <strong>{r.hospital_name || '—'}</strong>
+                        <strong>{r.hospital_name || t('common.notAvailableDash')}</strong>
                         <div className="sw-muted">{r.provider_name || ''} · <code>{r.emergency_reason_code}</code></div>
                       </td>
                       <td>
                         <span className={`sw-badge ${statusBadgeClass(r.decision === 'GRANTED' ? 'ALLOWED' : 'DENIED')}`}>
-                          {r.decision}
+                          {statusText(r.decision)}
                         </span>
                         {r.denial_reason_code && <div className="sw-muted"><code>{r.denial_reason_code}</code></div>}
                       </td>
@@ -495,11 +514,11 @@ export function EmergencySettingsPage() {
                         {r.session_status ? (
                           <>
                             <span className={`sw-badge ${statusBadgeClass(r.session_status === 'ACTIVE' ? 'AUTHORIZED' : r.session_status)}`}>
-                              {r.session_status}
+                              {statusText(r.session_status)}
                             </span>
-                            <div style={{ fontSize: 11, marginTop: 2 }}>Exp: {formatDateTime(r.expires_at)}</div>
+                            <div style={{ fontSize: 11, marginTop: 2 }}>{t('emergencySettings.expPrefix', { time: formatDateTime(r.expires_at) })}</div>
                           </>
-                        ) : '—'}
+                        ) : t('common.notAvailableDash')}
                       </td>
                     </tr>
                   ))}
@@ -511,28 +530,31 @@ export function EmergencySettingsPage() {
 
         <div className="sw-card">
           <h2 style={{ fontSize: 16, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 7 }}>
-            <Bell size={16} /> Notification Delivery Log
+            <Bell size={16} /> {t('emergencySettings.notifLogTitle')}
           </h2>
           {history.notifications.length === 0 ? (
-            <div className="sw-muted">No emergency notifications dispatched yet.</div>
+            <div className="sw-muted">{t('emergencySettings.noNotifs')}</div>
           ) : (
             <div className="sw-stack" style={{ gap: 8 }}>
-              {history.notifications.slice(0, 10).map((n) => (
-                <div key={n.id} style={{ padding: 10, borderRadius: 9, border: '1px solid #e6e0ea', background: '#faf9fc' }}>
-                  <div className="sw-between">
-                    <strong style={{ fontSize: 12.5 }}>
-                      {n.recipient_type === 'EMERGENCY_CONTACT' ? 'Emergency Contact' : 'Patient'} · {n.channel}
-                    </strong>
-                    <span className={`sw-badge ${n.status === 'DELIVERED' || n.status === 'SIMULATED' ? 'sw-badge-mint' : n.status === 'FAILED' ? 'sw-badge-danger' : 'sw-badge-neutral'}`}>
-                      {n.status}
-                    </span>
+              {history.notifications.slice(0, 10).map((n) => {
+                const rendered = renderNotification(n);
+                return (
+                  <div key={n.id} style={{ padding: 10, borderRadius: 9, border: '1px solid #e6e0ea', background: '#faf9fc' }}>
+                    <div className="sw-between">
+                      <strong style={{ fontSize: 12.5 }}>
+                        {n.recipient_type === 'EMERGENCY_CONTACT' ? t('emergencySettings.recipientEmergencyContact') : t('emergencySettings.recipientPatient')} · {n.channel}
+                      </strong>
+                      <span className={`sw-badge ${n.status === 'DELIVERED' || n.status === 'SIMULATED' ? 'sw-badge-mint' : n.status === 'FAILED' ? 'sw-badge-danger' : 'sw-badge-neutral'}`}>
+                        {statusText(n.status)}
+                      </span>
+                    </div>
+                    <div className="sw-muted" style={{ fontSize: 11.5, marginTop: 3 }}>{rendered.message}</div>
+                    <div className="sw-muted" style={{ fontSize: 11, marginTop: 3 }}>
+                      {n.destination_masked ? `${n.destination_masked} · ` : ''}{formatDateTime(n.created_at)}
+                    </div>
                   </div>
-                  <div className="sw-muted" style={{ fontSize: 11.5, marginTop: 3 }}>{n.message_preview}</div>
-                  <div className="sw-muted" style={{ fontSize: 11, marginTop: 3 }}>
-                    {n.destination_masked ? `${n.destination_masked} · ` : ''}{formatDateTime(n.created_at)}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -542,34 +564,31 @@ export function EmergencySettingsPage() {
         <div className="sw-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="emg-confirm-title">
           <div className="sw-modal">
             <h2 id="emg-confirm-title" style={{ fontSize: 19, marginBottom: 8 }}>
-              Confirm {pendingTarget ? 'Enabling' : 'Disabling'} Emergency Access
+              {pendingTarget ? t('emergencySettings.modalEnableTitle') : t('emergencySettings.modalDisableTitle')}
             </h2>
             {pendingTarget ? (
               <div className="sw-alert sw-alert-warn" style={{ marginBottom: 14 }}>
                 <ShieldAlert size={18} style={{ flexShrink: 0 }} />
-                <div>
-                  By enabling Emergency Access, authenticated authorized doctors at trusted active hospitals may view your <strong>5-category emergency medical profile</strong> (Blood group, Known allergies, Current medications, Previous major surgeries, Critical conditions) for up to <strong>30 minutes</strong> when they submit an emergency justification. You will be notified and every access is permanently logged.
-                </div>
+                <div>{t('emergencySettings.modalEnableDesc')}</div>
               </div>
             ) : (
               <div className="sw-alert sw-alert-danger" style={{ marginBottom: 14 }}>
                 <ShieldOff size={18} style={{ flexShrink: 0 }} />
-                <div>
-                  By disabling Emergency Access, <strong>all emergency-profile requests will be denied</strong> — including during unconscious or critical emergencies. There is <strong>no doctor override, emergency-contact OTP override, or administrator bypass</strong>. Any currently active emergency session will be revoked immediately.
-                </div>
+                <div>{t('emergencySettings.modalDisableDesc')}</div>
               </div>
             )}
 
             <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, cursor: 'pointer', marginBottom: 18 }}>
               <input type="checkbox" checked={confirmChecked} onChange={(e) => setConfirmChecked(e.target.checked)} style={{ marginTop: 2 }} />
               <span style={{ fontSize: 13 }}>
-                I understand the implications and confirm changing my Emergency Access preference to <strong>{pendingTarget ? 'Enabled' : 'Disabled'}</strong>.
+                {t('emergencySettings.modalConfirmCheck')}
+                <strong>{pendingTarget ? t('common.enabled') : t('common.disabled')}</strong>.
               </span>
             </label>
 
             <div className="sw-row" style={{ justifyContent: 'flex-end' }}>
               <button type="button" className="sw-btn sw-btn-ghost" onClick={() => setPendingTarget(null)} disabled={savingPref}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -577,7 +596,7 @@ export function EmergencySettingsPage() {
                 disabled={!confirmChecked || savingPref}
                 onClick={savePreference}
               >
-                {savingPref ? 'Saving...' : `Confirm ${pendingTarget ? 'Enable' : 'Disable'}`}
+                {savingPref ? t('emergencySettings.saving') : pendingTarget ? t('emergencySettings.confirmEnableBtn') : t('emergencySettings.confirmDisableBtn')}
               </button>
             </div>
           </div>

@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Building2, Search, Send, ShieldAlert } from 'lucide-react';
+import { useI18n } from '../../i18n/index.jsx';
 import { CATEGORY_OPTIONS, DURATION_OPTIONS, api } from '../../services/api.js';
 
 export function RequestAccessPage() {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [swasthyaId, setSwasthyaId] = useState('SW-10001');
   const [patient, setPatient] = useState(null);
@@ -15,7 +17,7 @@ export function RequestAccessPage() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(60);
-  const [purpose, setPurpose] = useState('Cross-hospital review of prior diagnoses, labs, and prescriptions for current consultation.');
+  const [purpose, setPurpose] = useState(() => t('requestAccess.defaultPurpose'));
   const [submitError, setSubmitError] = useState('');
   const [submitBusy, setSubmitBusy] = useState(false);
 
@@ -65,34 +67,40 @@ export function RequestAccessPage() {
     }
   }
 
+  const genderDisplay = (g) => {
+    const k = `auth.genderOptions.${g}`;
+    return t(k) !== k ? t(k) : g;
+  };
+
   return (
     <div className="sw-stack">
       <div>
-        <span className="sw-badge sw-badge-mint" style={{ marginBottom: 6 }}>Flow B — Hospital / Doctor-Initiated</span>
-        <h1 style={{ fontSize: 25 }}>Search Patient & Request Record Access</h1>
-        <p className="sw-muted" style={{ margin: '4px 0 0' }}>
-          Search strictly by Swasthya ID (never by name alone). Submitting a request sends an OTP and notification to the patient.
-        </p>
+        <span className="sw-badge sw-badge-mint" style={{ marginBottom: 6 }}>{t('requestAccess.badge')}</span>
+        <h1 style={{ fontSize: 25 }}>{t('requestAccess.title')}</h1>
+        <p className="sw-muted" style={{ margin: '4px 0 0' }}>{t('requestAccess.subtitle')}</p>
       </div>
 
       <form className="sw-card" onSubmit={searchPatient}>
         <div className="sw-row" style={{ alignItems: 'flex-end' }}>
           <div className="sw-field" style={{ flex: 1, minWidth: 220, marginBottom: 0 }}>
-            <label htmlFor="lookup-sw-id">Patient Swasthya ID</label>
+            <label htmlFor="lookup-sw-id">{t('requestAccess.swasthyaIdLabel')}</label>
             <input
               id="lookup-sw-id"
               value={swasthyaId}
               onChange={(e) => setSwasthyaId(e.target.value)}
-              placeholder="e.g. SW-10001"
+              placeholder={t('requestAccess.swasthyaIdPlaceholder')}
               required
             />
           </div>
           <button type="submit" className="sw-btn sw-btn-primary" disabled={lookupBusy}>
-            <Search size={16} /> {lookupBusy ? 'Searching...' : 'Search Patient'}
+            <Search size={16} /> {lookupBusy ? t('requestAccess.searching') : t('requestAccess.searchBtn')}
           </button>
         </div>
         <div className="sw-muted" style={{ marginTop: 8 }}>
-          Demo IDs: <code>SW-10001</code> (Hospital A + B), <code>SW-10002</code> (Hospital A only), <code>SW-10003</code> (Hospital B only), <code>SW-10004</code> (Hospital A + B)
+          {t('requestAccess.demoIdsHint')} <code>SW-10001</code>{t('requestAccess.demoIdsDetail')}
+          <code>SW-10002</code>{t('requestAccess.demoIdAOnly')}
+          <code>SW-10003</code>{t('requestAccess.demoIdBOnly')}
+          <code>SW-10004</code>{t('requestAccess.demoIdsDetail').replace(/, $/, '')}
         </div>
       </form>
 
@@ -103,13 +111,14 @@ export function RequestAccessPage() {
           <div className="sw-alert sw-alert-warn">
             <ShieldAlert size={18} style={{ flexShrink: 0 }} />
             <div>
-              <strong>{patient.displayName} ({patient.swasthyaId})</strong> — Birth Year: {patient.birthYear}, Gender: {patient.gender}.
+              <strong>{patient.displayName} ({patient.swasthyaId})</strong> —{' '}
+              {t('requestAccess.birthGender', { year: patient.birthYear || t('common.notAvailableDash'), gender: genderDisplay(patient.gender) })}
               <div style={{ marginTop: 2 }}>{patient.notice}</div>
             </div>
           </div>
 
           <div>
-            <h2 style={{ fontSize: 16, marginBottom: 8 }}>1. Select Required Record Sources</h2>
+            <h2 style={{ fontSize: 16, marginBottom: 8 }}>{t('requestAccess.step1')}</h2>
             <div className="sw-grid-3">
               {patient.availableSources.map((src) => (
                 <label key={src.code} className={`sw-check-card ${sources.includes(src.code) ? 'selected' : ''}`}>
@@ -118,7 +127,7 @@ export function RequestAccessPage() {
                     <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
                       <Building2 size={14} /> {src.name}
                     </div>
-                    <div className="sw-muted">{src.mapped ? 'Verified mapping available' : 'No verified mapping'}</div>
+                    <div className="sw-muted">{src.mapped ? t('requestAccess.mappedAvailable') : t('requestAccess.noVerifiedMapping')}</div>
                   </div>
                 </label>
               ))}
@@ -126,14 +135,14 @@ export function RequestAccessPage() {
           </div>
 
           <div>
-            <h2 style={{ fontSize: 16, marginBottom: 8 }}>2. Select Record Categories</h2>
+            <h2 style={{ fontSize: 16, marginBottom: 8 }}>{t('requestAccess.step2')}</h2>
             <div className="sw-grid-3">
               {CATEGORY_OPTIONS.map((c) => (
                 <label key={c.code} className={`sw-check-card ${categories.includes(c.code) ? 'selected' : ''}`}>
                   <input type="checkbox" checked={categories.includes(c.code)} onChange={() => toggle(categories, setCategories, c.code)} />
                   <div>
-                    <div style={{ fontWeight: 600 }}>{c.label}</div>
-                    <div className="sw-muted">FHIR {c.fhir}</div>
+                    <div style={{ fontWeight: 600 }}>{t(`categories.${c.code}`)}</div>
+                    <div className="sw-muted">{t('requestAccess.fhirLabel', { fhir: c.fhir })}</div>
                   </div>
                 </label>
               ))}
@@ -142,23 +151,23 @@ export function RequestAccessPage() {
 
           <div className="sw-grid-3">
             <div className="sw-field" style={{ marginBottom: 0 }}>
-              <label htmlFor="req-from">Date From (optional)</label>
+              <label htmlFor="req-from">{t('requestAccess.dateFromOpt')}</label>
               <input id="req-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
             </div>
             <div className="sw-field" style={{ marginBottom: 0 }}>
-              <label htmlFor="req-to">Date To (optional)</label>
+              <label htmlFor="req-to">{t('requestAccess.dateToOpt')}</label>
               <input id="req-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
             </div>
             <div className="sw-field" style={{ marginBottom: 0 }}>
-              <label htmlFor="req-dur">Requested Duration</label>
+              <label htmlFor="req-dur">{t('requestAccess.requestedDuration')}</label>
               <select id="req-dur" value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))}>
-                {DURATION_OPTIONS.map((d) => <option key={d.minutes} value={d.minutes}>{d.label}</option>)}
+                {DURATION_OPTIONS.map((d) => <option key={d.minutes} value={d.minutes}>{t(`durations.${d.minutes}`)}</option>)}
               </select>
             </div>
           </div>
 
           <div className="sw-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="req-purpose">Clinical Purpose / Reason (shown to patient)</label>
+            <label htmlFor="req-purpose">{t('requestAccess.purposeLabel')}</label>
             <textarea id="req-purpose" rows={3} minLength={5} value={purpose} onChange={(e) => setPurpose(e.target.value)} required />
           </div>
 
@@ -166,7 +175,7 @@ export function RequestAccessPage() {
 
           <div>
             <button type="submit" className="sw-btn sw-btn-mint" disabled={submitBusy || sources.length === 0 || categories.length === 0}>
-              <Send size={16} /> {submitBusy ? 'Sending Request...' : 'Submit Access Request & Trigger OTP'}
+              <Send size={16} /> {submitBusy ? t('requestAccess.sending') : t('requestAccess.submitBtn')}
             </button>
           </div>
         </form>

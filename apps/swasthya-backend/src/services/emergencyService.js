@@ -7,6 +7,7 @@ import {
 } from '../utils/constants.js';
 import { generateOpaqueToken, sha256Hex } from '../utils/crypto.js';
 import { AppError } from '../utils/errors.js';
+import { getMessages } from '../i18n/messages.js';
 import { recordAudit } from './auditService.js';
 import { retrieveLiveEmergencyProfile } from './emergencyProfileService.js';
 import { dispatchEmergencyNotifications } from './notificationService.js';
@@ -251,7 +252,7 @@ export async function expireStaleEmergencySessions(db = pool) {
 
 // Minimal patient identification step BEFORE emergency justification submission.
 // NEVER reveals emergency-access preference or ANY clinical/medical data!
-export async function lookupPatientForEmergency({ actor, swasthyaId }, db = pool) {
+export async function lookupPatientForEmergency({ actor, swasthyaId, locale = 'en' }, db = pool) {
   const normalizedId = String(swasthyaId || '').trim().toUpperCase();
   if (!/^SW-\d{4,8}$/.test(normalizedId)) {
     throw new AppError(400, 'INVALID_SWASTHYA_ID', 'Enter a valid Swasthya ID (for example: SW-10001).');
@@ -323,8 +324,7 @@ export async function lookupPatientForEmergency({ actor, swasthyaId }, db = pool
     gender: patient.gender,
     mappedToRequestingHospital,
     mappedHospitalCount: mappedHospitals.length,
-    notice:
-      'Identity confirmed only. No medical data or emergency preference status is shown until an emergency justification is submitted and authorized by Swasthya ID.',
+    notice: getMessages(locale).emergencyProfile.lookupNotice,
   };
 }
 
@@ -642,7 +642,7 @@ export async function listEmergencySessionsForActor(actor, db = pool) {
 
 // Retrieve the live restricted 5-category emergency profile for an ACTIVE session owned strictly by this doctor.
 export async function getEmergencyProfileForSession(
-  { sessionId, actor, fetcher = undefined },
+  { sessionId, actor, fetcher = undefined, locale = 'en' },
   db = pool
 ) {
   await expireStaleEmergencySessions(db);
@@ -793,6 +793,7 @@ export async function getEmergencyProfileForSession(
     },
     db,
     correlationId: `emg-${row.id}`,
+    locale,
     ...(fetcher ? { fetcher } : {}),
   });
 

@@ -3,8 +3,10 @@ import { pool } from '../../db/pool.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { lookupLimiter } from '../../middleware/rateLimiters.js';
 import { recordAudit } from '../../services/auditService.js';
+import { getMessages } from '../../i18n/messages.js';
 import { SOURCE_LABELS } from '../../utils/constants.js';
 import { AppError, sendSuccess } from '../../utils/errors.js';
+import { resolveRequestLocale } from '../../utils/i18n.js';
 
 export const providerRouter = express.Router();
 
@@ -40,14 +42,16 @@ providerRouter.get('/me', async (req, res, next) => {
   }
 });
 
-providerRouter.get('/hospitals', async (_req, res, next) => {
+providerRouter.get('/hospitals', async (req, res, next) => {
   try {
+    const locale = req.locale || resolveRequestLocale(req);
+    const msg = getMessages(locale);
     const result = await pool.query(
       `SELECT id, code, name, city, district, integration_mode, status
        FROM hospitals WHERE status = 'ACTIVE' ORDER BY code ASC`
     );
     sendSuccess(res, [
-      { code: 'swasthya_id', name: SOURCE_LABELS.swasthya_id, city: 'Platform Vault', integrationMode: 'PLATFORM_DB', status: 'ACTIVE' },
+      { code: 'swasthya_id', name: msg.sourceLabels.swasthya_id || SOURCE_LABELS.swasthya_id, city: 'Platform Vault', integrationMode: 'PLATFORM_DB', status: 'ACTIVE' },
       ...result.rows,
     ]);
   } catch (err) {
@@ -109,6 +113,8 @@ providerRouter.get('/patients/:swasthyaId', lookupLimiter, async (req, res, next
       ? new Date(patient.date_of_birth).getUTCFullYear()
       : null;
 
+    const locale = req.locale || resolveRequestLocale(req);
+    const msg = getMessages(locale);
     sendSuccess(res, {
       swasthyaId: patient.swasthya_id,
       displayName: patient.full_name,
@@ -117,7 +123,7 @@ providerRouter.get('/patients/:swasthyaId', lookupLimiter, async (req, res, next
       availableSources: [
         {
           code: 'swasthya_id',
-          name: SOURCE_LABELS.swasthya_id,
+          name: msg.sourceLabels.swasthya_id || SOURCE_LABELS.swasthya_id,
           mapped: true,
         },
         ...mappingsRes.rows.map((h) => ({
@@ -127,7 +133,7 @@ providerRouter.get('/patients/:swasthyaId', lookupLimiter, async (req, res, next
           mapped: Boolean(h.mapping_status === 'VERIFIED'),
         })),
       ],
-      notice: 'Patient lookup does NOT grant access to medical records. Submit an access request and wait for patient OTP verification and consent approval.',
+      notice: msg.providerLookupNotice,
     });
   } catch (err) {
     next(err);

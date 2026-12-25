@@ -19,6 +19,9 @@ import {
 } from '../../services/emergencyService.js';
 import { EMERGENCY_CATEGORY_LABELS, EMERGENCY_REASON_CODES, EMERGENCY_REASONS, EMERGENCY_SESSION_MINUTES } from '../../utils/constants.js';
 import { AppError, sendSuccess } from '../../utils/errors.js';
+import { getMessages } from '../../i18n/messages.js';
+import { renderEmergencyDeliveryRow } from '../../services/notificationService.js';
+import { resolveRequestLocale } from '../../utils/i18n.js';
 
 export const patientEmergencyRouter = express.Router();
 export const emergencyRouter = express.Router();
@@ -80,15 +83,19 @@ patientEmergencyRouter.get('/emergency-settings', async (req, res, next) => {
       [req.auth.patientId]
     );
     const r = pRes.rows[0];
+    const locale = req.locale || resolveRequestLocale(req);
+    const msg = getMessages(locale);
     sendSuccess(res, {
       swasthyaId: r.swasthya_id,
       emergencyAccessEnabled: Boolean(r.emergency_access_enabled),
       emergencyAccessUpdatedAt: r.emergency_access_updated_at,
       sessionDurationMinutes: EMERGENCY_SESSION_MINUTES,
-      includedCategories: Object.entries(EMERGENCY_CATEGORY_LABELS).map(([code, label]) => ({ code, label })),
+      includedCategories: Object.keys(EMERGENCY_CATEGORY_LABELS).map((code) => ({
+        code,
+        label: msg.emergencyCategories[code] || EMERGENCY_CATEGORY_LABELS[code],
+      })),
       emergencyContact: formatPatientEmergencyContact(r, { includeLegacyNote: true }),
-      policyNotice:
-        'Emergency Access is completely separate from normal record-sharing consent. When Disabled, NO doctor, emergency contact, or administrator can override it through the emergency-access workflow.',
+      policyNotice: msg.emergencyProfile.policyNotice,
     });
   } catch (err) {
     next(err);
@@ -222,19 +229,23 @@ patientEmergencyRouter.get('/emergency-history', async (req, res, next) => {
         [req.auth.patientId]
       ),
       pool.query(
-        `SELECT id, emergency_session_id, recipient_type, channel, destination_masked,
-                message_preview, status, failure_reason, created_at
-         FROM notification_deliveries
-         WHERE patient_id = $1
-         ORDER BY created_at DESC
+        `SELECT nd.id, nd.emergency_session_id, nd.recipient_type, nd.channel, nd.destination_masked,
+                nd.message_preview, nd.status, nd.failure_reason, nd.created_at,
+                h.name AS hospital_name, s.started_at AS access_started_at
+         FROM notification_deliveries nd
+         LEFT JOIN emergency_access_sessions s ON s.id = nd.emergency_session_id
+         LEFT JOIN hospitals h ON h.id = s.hospital_id
+         WHERE nd.patient_id = $1
+         ORDER BY nd.created_at DESC
          LIMIT 50`,
         [req.auth.patientId]
       ),
     ]);
 
+    const locale = req.locale || resolveRequestLocale(req);
     sendSuccess(res, {
       requests: reqRows.rows,
-      notifications: notifRows.rows,
+      notifications: notifRows.rows.map((row) => renderEmergencyDeliveryRow(row, locale)),
     });
   } catch (err) {
     next(err);
@@ -244,10 +255,15 @@ patientEmergencyRouter.get('/emergency-history', async (req, res, next) => {
 // ============================================================================
 // 2. SWASTHYA ID PROVIDER PORTAL EMERGENCY ROUTES (:5173 -> :4000/api/emergency/*)
 // ============================================================================
-emergencyRouter.get('/reasons', requireAuth, requireRole('PROVIDER'), (_req, res) => {
+emergencyRouter.get('/reasons', requireAuth, requireRole('PROVIDER'), (req, res) => {
+  const locale = req.locale || resolveRequestLocale(req);
+  const labels = getMessages(locale).emergencyReasons;
   sendSuccess(res, {
     sessionDurationMinutes: EMERGENCY_SESSION_MINUTES,
-    reasons: EMERGENCY_REASONS,
+    reasons: EMERGENCY_REASONS.map((r) => ({
+      code: r.code,
+      label: labels[r.code] || r.label,
+    })),
   });
 });
 
@@ -255,7 +271,8 @@ emergencyRouter.post('/lookup', requireAuth, requireRole('PROVIDER'), emergencyL
   try {
     const parsed = lookupBodySchema.parse(req.body);
     const actor = await resolvePortalProviderActor(req.auth);
-    const data = await lookupPatientForEmergency({ actor, swasthyaId: parsed.swasthyaId });
+    const locale = req.locale || resolveRequestLocale(req);
+    const data = await lookupPatientForEmergency({ actor, swasthyaId: parsed.swasthyaId, locale });
     sendSuccess(res, data);
   } catch (err) {
     next(err);
@@ -291,9 +308,11 @@ emergencyRouter.get('/sessions', requireAuth, requireRole('PROVIDER'), async (re
 emergencyRouter.get('/sessions/:sessionId/profile', requireAuth, requireRole('PROVIDER'), async (req, res, next) => {
   try {
     const actor = await resolvePortalProviderActor(req.auth);
+    const locale = req.locale || resolveRequestLocale(req);
     const data = await getEmergencyProfileForSession({
       sessionId: req.params.sessionId,
       actor,
+      locale,
     });
     res.setHeader('Cache-Control', 'private, no-store');
     sendSuccess(res, data);

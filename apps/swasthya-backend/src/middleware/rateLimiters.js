@@ -1,10 +1,16 @@
 import rateLimit from 'express-rate-limit';
+import { translateErrorMessage } from '../i18n/messages.js';
+import { resolveRequestLocale } from '../utils/i18n.js';
 
 function jsonLimitHandler(message) {
-  return (_req, res) => {
+  return (req, res) => {
+    const locale = req?.locale || resolveRequestLocale(req);
     res.status(429).json({
       success: false,
-      error: { code: 'RATE_LIMITED', message },
+      error: {
+        code: 'RATE_LIMITED',
+        message: locale === 'ne' ? translateErrorMessage('RATE_LIMITED', message, locale) : message,
+      },
     });
   };
 }

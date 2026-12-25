@@ -1,4 +1,5 @@
 import { EMERGENCY_CATEGORIES, SOURCE_LABELS, VERIFICATION_RANK } from '../utils/constants.js';
+import { getMessages } from '../i18n/messages.js';
 import { fetchHospitalEmergencyProfile } from './hospitalFhirClient.js';
 
 function findTag(meta, system) {
@@ -173,7 +174,11 @@ export function buildPredefinedEmergencyProfile({
   buckets,
   hospitalsStatus,
   mappedHospitalCount,
+  locale = 'en',
 }) {
+  const msg = getMessages(locale);
+  const ep = msg.emergencyProfile;
+  const catLabels = msg.emergencyCategories;
   const unavailableHospitals = hospitalsStatus.filter((h) => h.status === 'UNAVAILABLE' || h.status === 'NOT_CONFIGURED' || h.status === 'AUTH_NOT_CONFIGURED');
   const partialAvailability = unavailableHospitals.length > 0;
 
@@ -183,16 +188,16 @@ export function buildPredefinedEmergencyProfile({
   const bgHasConflict = distinctBgValues.length > 1;
   const bloodGroup = {
     category: 'BLOOD_GROUP',
-    label: 'Blood Group',
+    label: catLabels.BLOOD_GROUP,
     status: bgSorted.length > 0 ? 'AVAILABLE' : partialAvailability ? 'PARTIAL_UNAVAILABLE' : 'NOT_RECORDED',
-    displayValue: bgSorted.length > 0 ? bgSorted[0].value : partialAvailability ? 'Not available (mapped hospital offline)' : 'Not recorded',
+    displayValue: bgSorted.length > 0 ? bgSorted[0].value : partialAvailability ? ep.notAvailableOffline : ep.notRecorded,
     primary: bgSorted[0] || null,
     items: bgSorted,
     hasConflict: bgHasConflict,
     conflictSummary: bgHasConflict
-      ? `Conflicting blood group records detected across sources (${bgSorted
-          .map((r) => `${r.sourceHospital.name}: ${r.value}`)
-          .join(' vs ')}). Do NOT assume the newest record is clinically correct — confirm before transfusion.`
+      ? ep.bloodGroupConflict(
+          bgSorted.map((r) => `${r.sourceHospital.name}: ${r.value}`).join(' vs ')
+        )
       : null,
     conflictingRecords: bgHasConflict ? bgSorted.slice(1) : [],
   };
@@ -211,16 +216,16 @@ export function buildPredefinedEmergencyProfile({
 
   const allergies = {
     category: 'ALLERGIES',
-    label: 'Known Allergies',
+    label: catLabels.ALLERGIES,
     status: algSorted.length > 0 ? 'AVAILABLE' : partialAvailability ? 'PARTIAL_UNAVAILABLE' : 'NOT_RECORDED',
-    displayValue: algSorted.length > 0 ? algSorted[0].displayValue : partialAvailability ? 'Not available (mapped hospital offline)' : 'Not recorded',
+    displayValue: algSorted.length > 0 ? algSorted[0].displayValue : partialAvailability ? ep.notAvailableOffline : ep.notRecorded,
     primary: algSorted[0] || null,
     items: algSorted,
     hasConflict: algHasConflict,
     conflictSummary: algCriticalConflict
-      ? 'Conflicting allergy status: one source reports "None known" while another reports an active allergy. Treat allergies cautiously and verify clinically.'
+      ? ep.allergyCriticalConflict
       : algDiffAcrossSources
-        ? 'Different allergy records exist across sources. Review every listed item and its verification status.'
+        ? ep.allergyDiffConflict
         : null,
     conflictingRecords: algHasConflict ? algSorted.slice(1) : [],
   };
@@ -244,20 +249,18 @@ export function buildPredefinedEmergencyProfile({
   const medHasConflict = medConflicts.length > 0;
   const currentMedications = {
     category: 'CURRENT_MEDICATIONS',
-    label: 'Current Medications',
+    label: catLabels.CURRENT_MEDICATIONS,
     status: medSorted.length > 0 ? 'AVAILABLE' : partialAvailability ? 'PARTIAL_UNAVAILABLE' : 'NOT_RECORDED',
     displayValue:
       medSorted.length > 0
         ? medSorted.map((m) => m.value).join(', ')
         : partialAvailability
-          ? 'Not available (mapped hospital offline)'
-          : 'Not recorded',
+          ? ep.notAvailableOffline
+          : ep.notRecorded,
     primary: medSorted[0] || null,
     items: medSorted,
     hasConflict: medHasConflict,
-    conflictSummary: medHasConflict
-      ? 'Conflicting dosage or frequency records detected for the same medication across hospitals. Reconcile before administering.'
-      : null,
+    conflictSummary: medHasConflict ? ep.medDosageConflict : null,
     conflictingRecords: medHasConflict ? medConflicts : [],
   };
 
@@ -280,20 +283,18 @@ export function buildPredefinedEmergencyProfile({
   const surgHasConflict = surgConflicts.length > 0;
   const previousMajorSurgeries = {
     category: 'PREVIOUS_MAJOR_SURGERIES',
-    label: 'Previous Major Surgeries',
+    label: catLabels.PREVIOUS_MAJOR_SURGERIES,
     status: surgSorted.length > 0 ? 'AVAILABLE' : partialAvailability ? 'PARTIAL_UNAVAILABLE' : 'NOT_RECORDED',
     displayValue:
       surgSorted.length > 0
         ? surgSorted.map((s) => s.value).join(', ')
         : partialAvailability
-          ? 'Not available (mapped hospital offline)'
-          : 'Not recorded',
+          ? ep.notAvailableOffline
+          : ep.notRecorded,
     primary: surgSorted[0] || null,
     items: surgSorted,
     hasConflict: surgHasConflict,
-    conflictSummary: surgHasConflict
-      ? 'Conflicting dates recorded across hospitals for the same surgical procedure.'
-      : null,
+    conflictSummary: surgHasConflict ? ep.surgeryDateConflict : null,
     conflictingRecords: surgHasConflict ? surgConflicts : [],
   };
 
@@ -316,20 +317,18 @@ export function buildPredefinedEmergencyProfile({
   const condHasConflict = condConflicts.length > 0;
   const criticalMedicalConditions = {
     category: 'CRITICAL_MEDICAL_CONDITIONS',
-    label: 'Critical Medical Conditions',
+    label: catLabels.CRITICAL_MEDICAL_CONDITIONS,
     status: condSorted.length > 0 ? 'AVAILABLE' : partialAvailability ? 'PARTIAL_UNAVAILABLE' : 'NOT_RECORDED',
     displayValue:
       condSorted.length > 0
         ? condSorted.map((c) => c.value).join(', ')
         : partialAvailability
-          ? 'Not available (mapped hospital offline)'
-          : 'Not recorded',
+          ? ep.notAvailableOffline
+          : ep.notRecorded,
     primary: condSorted[0] || null,
     items: condSorted,
     hasConflict: condHasConflict,
-    conflictSummary: condHasConflict
-      ? 'Conflicting severity or clinical status recorded across hospitals for the same critical condition.'
-      : null,
+    conflictSummary: condHasConflict ? ep.conditionStateConflict : null,
     conflictingRecords: condHasConflict ? condConflicts : [],
   };
 
@@ -354,17 +353,14 @@ export function buildPredefinedEmergencyProfile({
     hospitalsStatus,
     mappedHospitalCount,
     partialAvailability,
-    warnings: unavailableHospitals.map(
-      (h) =>
-        `${h.hospitalName} is unavailable. Do NOT assume this hospital has no records; existing records may be missing from this view.`
-    ),
+    warnings: unavailableHospitals.map((h) => ep.hospitalUnavailableWarning(h.hospitalName)),
     retrievedAt: new Date().toISOString(),
   };
 }
 
 // Live multi-hospital emergency-profile retrieval (never caches clinical data centrally).
 export async function retrieveLiveEmergencyProfile(
-  { patient, db, correlationId, fetcher = fetchHospitalEmergencyProfile }
+  { patient, db, correlationId, fetcher = fetchHospitalEmergencyProfile, locale = 'en' }
 ) {
   // Load active hospitals & verified mappings for this patient
   const hospRes = await db.query(
@@ -504,5 +500,6 @@ export async function retrieveLiveEmergencyProfile(
     buckets,
     hospitalsStatus,
     mappedHospitalCount: mappedHospitals.length,
+    locale,
   });
 }

@@ -6,7 +6,9 @@ import { pool } from '../../db/pool.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { otpLimiter } from '../../middleware/rateLimiters.js';
 import { recordAudit } from '../../services/auditService.js';
-import { createNotification } from '../../services/notificationService.js';
+import { createNotification, renderStoredNotificationRow } from '../../services/notificationService.js';
+import { getMessages } from '../../i18n/messages.js';
+import { resolveRequestLocale } from '../../utils/i18n.js';
 import { checkHospitalHealth, fetchAndStreamHospitalBinary } from '../../services/hospitalFhirClient.js';
 import {
   clearScopedDemoOtp,
@@ -106,10 +108,12 @@ patientRouter.get('/me/hospitals', async (req, res, next) => {
       );
     }
 
+    const locale = req.locale || resolveRequestLocale(req);
+    const msg = getMessages(locale);
     const sources = [
       {
         code: 'swasthya_id',
-        name: SOURCE_LABELS.swasthya_id,
+        name: msg.sourceLabels.swasthya_id || SOURCE_LABELS.swasthya_id,
         city: 'Platform Vault',
         connected: true,
         linkStatus: 'VERIFIED',
@@ -294,7 +298,13 @@ patientRouter.post('/me/link-requests/:id/verify', otpLimiter, async (req, res, 
       );
       await client.query('COMMIT');
       const remaining = Math.max(0, upd.rows[0].max_attempts - upd.rows[0].attempt_count);
-      throw new AppError(400, 'OTP_INVALID', `Incorrect verification code. ${remaining} attempt(s) remaining.`);
+      throw new AppError(
+        400,
+        'OTP_INVALID',
+        `Incorrect verification code. ${remaining} attempt(s) remaining.`,
+        undefined,
+        { remaining }
+      );
     }
 
     // Double-check uniqueness before creating mapping (prevents wrong-patient or duplicate mappings)
@@ -333,8 +343,12 @@ patientRouter.post('/me/link-requests/:id/verify', otpLimiter, async (req, res, 
         userId: req.auth.userId,
         patientId: req.auth.patientId,
         type: 'LINK_VERIFIED',
-        title: `Linked to ${lr.hospital_name}`,
-        message: `Local ID ${lr.external_patient_id} is now verified on your Swasthya ID (${req.auth.swasthyaId}). Note: identity linking does NOT automatically grant cross-hospital record-sharing consent.`,
+        i18nKey: 'notif.linkVerified',
+        params: {
+          hospitalName: lr.hospital_name,
+          externalPatientId: lr.external_patient_id,
+          swasthyaId: req.auth.swasthyaId,
+        },
       },
       client
     );
@@ -353,6 +367,7 @@ patientRouter.post('/me/link-requests/:id/verify', otpLimiter, async (req, res, 
       client
     );
 
+    const locale = req.locale || resolveRequestLocale(req);
     await client.query('COMMIT');
     sendSuccess(res, {
       requestId: lr.id,
@@ -360,7 +375,7 @@ patientRouter.post('/me/link-requests/:id/verify', otpLimiter, async (req, res, 
       hospitalName: lr.hospital_name,
       externalPatientId: lr.external_patient_id,
       status: 'VERIFIED',
-      notice: 'Hospital identity link verified. Separate consent is still required before any doctor can retrieve your records.',
+      notice: getMessages(locale).linkVerifiedNotice,
     });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -401,8 +416,11 @@ patientRouter.post('/me/link-requests/:id/reject', async (req, res, next) => {
         userId: req.auth.userId,
         patientId: req.auth.patientId,
         type: 'LINK_REJECTED',
-        title: `Linking request rejected: ${lr.hospital_name}`,
-        message: `You declined linking local record ${lr.external_patient_id}. The hospital's local record remains unaffected and unlinked.`,
+        i18nKey: 'notif.linkRejected',
+        params: {
+          hospitalName: lr.hospital_name,
+          externalPatientId: lr.external_patient_id,
+        },
       },
       client
     );
@@ -442,6 +460,7 @@ patientRouter.get('/me/records', async (req, res, next) => {
     const sources = rawSources.length ? rawSources.filter((s) => VALID_SOURCES.includes(s)) : VALID_SOURCES;
     const categories = rawCats.length ? rawCats.filter((c) => VALID_CATEGORIES.includes(c)) : VALID_CATEGORIES;
 
+    const locale = req.locale || resolveRequestLocale(req);
     const aggregated = await aggregatePatientRecords({
       patientId: req.auth.patientId,
       swasthyaId: req.auth.swasthyaId,
@@ -449,6 +468,7 @@ patientRouter.get('/me/records', async (req, res, next) => {
       categories,
       dateFrom: typeof req.query.dateFrom === 'string' ? req.query.dateFrom : null,
       dateTo: typeof req.query.dateTo === 'string' ? req.query.dateTo : null,
+      locale,
     });
 
     sendSuccess(res, aggregated);
@@ -677,6 +697,7 @@ patientRouter.get('/me/share-requests', async (req, res, next) => {
 
 patientRouter.get('/me/notifications', async (req, res, next) => {
   try {
+    const locale = req.locale || resolveRequestLocale(req);
     const rows = await pool.query(
       `SELECT id, session_id, type, title, message, is_read, created_at
        FROM notifications
@@ -684,7 +705,7 @@ patientRouter.get('/me/notifications', async (req, res, next) => {
        ORDER BY created_at DESC LIMIT 50`,
       [req.auth.userId]
     );
-    sendSuccess(res, rows.rows);
+    sendSuccess(res, rows.rows.map((r) => renderStoredNotificationRow(r, locale)));
   } catch (err) {
     next(err);
   }

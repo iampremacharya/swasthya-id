@@ -1,5 +1,7 @@
 import { pool } from '../db/pool.js';
+import { getMessages } from '../i18n/messages.js';
 import { SOURCE_LABELS } from '../utils/constants.js';
+import { normalizeLocale } from '../utils/i18n.js';
 import { normalizeFhirResource, normalizePlatformRecord } from './fhirNormalizer.js';
 import { fetchHospitalFhirRecords } from './hospitalFhirClient.js';
 
@@ -17,7 +19,10 @@ export async function aggregatePatientRecords({
   dateFrom = null,
   dateTo = null,
   correlationId = null,
+  locale = 'en',
 }) {
+  const norm = normalizeLocale(locale);
+  const srcLabels = getMessages(norm).sourceLabels;
   const fromStr = normalizeDateOnly(dateFrom);
   const toStr = normalizeDateOnly(dateTo);
   const uniqueSources = Array.from(new Set(sources || []));
@@ -57,7 +62,7 @@ export async function aggregatePatientRecords({
         const normalized = res.rows.map((r) => normalizePlatformRecord(r, swasthyaId));
         return {
           sourceCode,
-          sourceName: SOURCE_LABELS.swasthya_id,
+          sourceName: srcLabels.swasthya_id || SOURCE_LABELS.swasthya_id,
           status: 'OK',
           recordCount: normalized.length,
           records: normalized,
@@ -66,24 +71,31 @@ export async function aggregatePatientRecords({
       } catch (_err) {
         return {
           sourceCode,
-          sourceName: SOURCE_LABELS.swasthya_id,
+          sourceName: srcLabels.swasthya_id || SOURCE_LABELS.swasthya_id,
           status: 'UNAVAILABLE',
           recordCount: 0,
           records: [],
-          message: 'Swasthya ID platform records query failed.',
+          message:
+            norm === 'ne'
+              ? 'स्वास्थ्य आईडी प्लेटफर्म अभिलेख सोधपुछ असफल भयो।'
+              : 'Swasthya ID platform records query failed.',
         };
       }
     }
 
     const mapping = mappingByCode.get(sourceCode);
     if (!mapping) {
+      const label = srcLabels[sourceCode] || SOURCE_LABELS[sourceCode] || sourceCode;
       return {
         sourceCode,
-        sourceName: SOURCE_LABELS[sourceCode] || sourceCode,
+        sourceName: label,
         status: 'NO_MAPPING',
         recordCount: 0,
         records: [],
-        message: `No verified patient identity mapping found for ${SOURCE_LABELS[sourceCode] || sourceCode}.`,
+        message:
+          norm === 'ne'
+            ? `${label} का लागि प्रमाणित बिरामी पहिचान लिङ्क फेला परेन।`
+            : `No verified patient identity mapping found for ${label}.`,
       };
     }
 

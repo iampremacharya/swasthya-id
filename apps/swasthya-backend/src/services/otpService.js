@@ -90,7 +90,13 @@ export async function issueOtpForSession({ sessionId, patientPhone, enforceCoold
       const elapsedSec = (Date.now() - new Date(latest.rows[0].created_at).getTime()) / 1000;
       if (elapsedSec < config.otp.resendCooldownSeconds) {
         const wait = Math.ceil(config.otp.resendCooldownSeconds - elapsedSec);
-        throw new AppError(429, 'OTP_COOLDOWN', `Please wait ${wait} seconds before requesting a new OTP.`);
+        throw new AppError(
+          429,
+          'OTP_COOLDOWN',
+          `Please wait ${wait} seconds before requesting a new OTP.`,
+          undefined,
+          { waitSeconds: wait }
+        );
       }
     }
   }
@@ -172,6 +178,7 @@ export async function verifyOtpForSession({ sessionId, otp }, db = pool) {
     return {
       ok: false,
       reason: remaining === 0 ? 'OTP_MAX_ATTEMPTS' : 'OTP_INVALID',
+      params: remaining === 0 ? undefined : { remaining },
       message:
         remaining === 0
           ? 'Maximum OTP attempts exceeded. Please request a new OTP.'

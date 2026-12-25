@@ -1,5 +1,15 @@
 const BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
+let activeLocale = 'en';
+
+export function setApiLocale(locale) {
+  activeLocale = locale === 'ne' ? 'ne' : 'en';
+}
+
+export function getApiLocale() {
+  return activeLocale;
+}
+
 export class ApiError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -11,11 +21,12 @@ export class ApiError extends Error {
 export async function api(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
     credentials: 'include',
+    ...options,
     headers: {
       'Content-Type': 'application/json',
+      'X-Swasthya-Lang': activeLocale,
       ...(options.headers || {}),
     },
-    ...options,
   });
 
   const payload = await res.json().catch(() => null);
@@ -74,16 +85,16 @@ export function statusBadgeClass(status) {
   }
 }
 
-export function formatDateTime(val) {
+export function formatDateTime(val, locale = activeLocale) {
   if (!val) return '—';
   const d = new Date(val);
   if (Number.isNaN(d.valueOf())) return String(val);
-  return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return d.toLocaleString(locale === 'ne' ? 'ne-NP' : undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export function formatDate(val) {
+export function formatDate(val, locale = activeLocale) {
   if (!val) return '—';
   const d = new Date(val);
   if (Number.isNaN(d.valueOf())) return String(val).slice(0, 10);
-  return d.toLocaleDateString(undefined, { dateStyle: 'medium' });
+  return d.toLocaleDateString(locale === 'ne' ? 'ne-NP' : undefined, { dateStyle: 'medium' });
 }

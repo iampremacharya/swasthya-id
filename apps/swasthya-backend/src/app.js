@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { config } from './config/index.js';
 import { checkDbHealth } from './db/pool.js';
 import { generalLimiter } from './middleware/rateLimiters.js';
+import { resolveRequestLocale } from './utils/i18n.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { authRouter } from './modules/auth/authRoutes.js';
 import { patientRouter } from './modules/patients/patientRoutes.js';
@@ -38,12 +39,12 @@ export function createApp() {
     cors({
       origin(origin, cb) {
         if (!origin) return cb(null, true);
-        if (
-          config.corsOrigins.includes(origin) ||
-          (!config.isProd && /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+):5173$/.test(origin))
-        ) {
-          return cb(null, true);
-        }
+          if (
+            config.corsOrigins.includes(origin) ||
+            (!config.isProd && /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+):5173$/.test(origin))
+          ) {
+            return cb(null, true);
+          }
         return cb(null, false);
       },
       credentials: true,
@@ -51,6 +52,10 @@ export function createApp() {
   );
   app.use(express.json({ limit: '512kb' }));
   app.use(cookieParser());
+  app.use((req, _res, next) => {
+    req.locale = resolveRequestLocale(req);
+    next();
+  });
   app.use(generalLimiter);
 
   app.get('/api/health', async (_req, res) => {

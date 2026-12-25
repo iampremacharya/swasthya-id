@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Shield } from 'lucide-react';
+import { LanguageSwitcher } from '../../components/LanguageSwitcher.jsx';
 import { useAuth } from '../../hooks/useAuth.jsx';
+import { useI18n } from '../../i18n/index.jsx';
 
 export function LoginPage() {
   const { login } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const suggestedRole = params.get('role');
@@ -42,23 +45,26 @@ export function LoginPage() {
   return (
     <div className="sw-auth-page">
       <div className="sw-auth-card">
-        <Link to="/" className="sw-row" style={{ marginBottom: 18, textDecoration: 'none' }}>
-          <span className="sw-logo-mark" style={{ background: '#24132f', color: '#62c9b4' }}>
-            <Shield size={19} />
-          </span>
-          <div>
-            <div style={{ fontWeight: 800, fontSize: 18, color: '#24132f', fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
-              Swasthya ID
+        <div className="sw-between" style={{ alignItems: 'center', marginBottom: 18 }}>
+          <Link to="/" className="sw-row" style={{ textDecoration: 'none' }}>
+            <span className="sw-logo-mark" style={{ background: '#24132f', color: '#62c9b4' }}>
+              <Shield size={19} />
+            </span>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 18, color: '#24132f', fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+                {t('app.brand')}
+              </div>
+              <div className="sw-muted">{t('auth.loginSubtitle')}</div>
             </div>
-            <div className="sw-muted">Sign in to Patient or Provider Portal</div>
-          </div>
-        </Link>
+          </Link>
+          <LanguageSwitcher variant="light" compact />
+        </div>
 
         {error && <div className="sw-alert sw-alert-danger" style={{ marginBottom: 14 }}>{error}</div>}
 
         <form onSubmit={handleSubmit}>
           <div className="sw-field">
-            <label htmlFor="login-email">Email</label>
+            <label htmlFor="login-email">{t('auth.email')}</label>
             <input
               id="login-email"
               type="email"
@@ -69,54 +75,56 @@ export function LoginPage() {
             />
           </div>
           <div className="sw-field">
-            <label htmlFor="login-password">Password</label>
+            <label htmlFor="login-password">{t('auth.password')}</label>
             <input
               id="login-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password"
+              placeholder={t('auth.passwordPlaceholder')}
               autoComplete="current-password"
               required
             />
           </div>
           <button type="submit" className="sw-btn sw-btn-primary" style={{ width: '100%' }} disabled={submitting}>
-            {submitting ? 'Signing in...' : 'Sign In'}
+            {submitting ? t('auth.signingIn') : t('auth.signIn')}
           </button>
         </form>
 
         <div className="sw-alert sw-alert-info" style={{ marginTop: 18, flexDirection: 'column', gap: 6 }}>
-          <strong style={{ fontSize: 12 }}>Local Synthetic Demo Accounts</strong>
+          <strong style={{ fontSize: 12 }}>{t('auth.demoAccountsTitle')}</strong>
           <div className="sw-row" style={{ gap: 6 }}>
             <button
               type="button"
               className="sw-btn sw-btn-ghost sw-btn-sm"
               onClick={() => setEmail('aarav.patient@demo.swasthya.test')}
             >
-              Patient: SW-10001
+              {t('auth.demoPatientBtn')}
             </button>
             <button
               type="button"
               className="sw-btn sw-btn-ghost sw-btn-sm"
               onClick={() => setEmail('dr.adhiraj@hospital-b.demo.swasthya.test')}
             >
-              Doctor (Hospital B)
+              {t('auth.demoDoctorBBtn')}
             </button>
             <button
               type="button"
               className="sw-btn sw-btn-ghost sw-btn-sm"
               onClick={() => setEmail('dr.bhattarai@hospital-a.demo.swasthya.test')}
             >
-              Doctor (Hospital A)
+              {t('auth.demoDoctorABtn')}
             </button>
           </div>
           <div className="sw-muted" style={{ fontSize: 11.5 }}>
-            Seeded local-only password is documented in <code>docs/DEMO_GUIDE.md</code>. Never use real patient data.
+            {t('auth.demoPasswordHintPrefix')}
+            <code>docs/DEMO_GUIDE.md</code>
+            {t('auth.demoPasswordHintSuffix')}
           </div>
         </div>
 
         <p style={{ textAlign: 'center', marginTop: 18, marginBottom: 0 }} className="sw-muted">
-          New patient? <Link to="/register"><strong>Create your Swasthya ID</strong></Link>
+          {t('auth.newPatient')} <Link to="/register"><strong>{t('auth.createYourId')}</strong></Link>
         </p>
       </div>
     </div>

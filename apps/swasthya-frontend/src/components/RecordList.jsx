@@ -1,13 +1,16 @@
 import React from 'react';
 import { Building2, Calendar, Download, Eye, FileText, Image as ImageIcon, ShieldAlert } from 'lucide-react';
-import { CATEGORY_LABEL, SOURCE_META, formatDate } from '../services/api.js';
+import { useI18n } from '../i18n/index.jsx';
+import { CATEGORY_LABEL, SOURCE_META } from '../services/api.js';
 
 export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocument }) {
+  const { t, formatDate } = useI18n();
+
   if (!records || records.length === 0) {
     return (
       <div className="sw-card sw-empty">
         <FileText size={32} style={{ opacity: 0.4, marginBottom: 8 }} />
-        <div>No records match the current scope and filter.</div>
+        <div>{t('recordList.empty')}</div>
       </div>
     );
   }
@@ -15,11 +18,15 @@ export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocume
   return (
     <div className="sw-stack" style={{ gap: 12 }}>
       {records.map((rec) => {
-        const src = SOURCE_META[rec.sourceHospital?.code] || {
+        const srcCode = rec.sourceHospital?.code;
+        const src = SOURCE_META[srcCode] || {
           label: rec.sourceHospital?.name || 'Source',
-          short: rec.sourceHospital?.code || 'Source',
+          short: srcCode || 'Source',
           badgeClass: 'sw-badge-neutral',
         };
+        const shortLabel = SOURCE_META[srcCode] ? t(`sources.${srcCode}.short`) : src.short;
+        const hospLabel = SOURCE_META[srcCode] ? t(`sources.${srcCode}.label`) : rec.sourceHospital?.name;
+        const catLabel = CATEGORY_LABEL[rec.category] ? t(`categories.${rec.category}`) : rec.category;
         const isDoc = rec.resourceType === 'DocumentReference' && rec.document?.docId;
         const docUrl = isDoc && documentUrlBuilder ? documentUrlBuilder(rec) : null;
         const isImage = rec.document?.mimeType?.startsWith('image/');
@@ -35,9 +42,9 @@ export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocume
               <div style={{ flex: 1, minWidth: 220 }}>
                 <div className="sw-row" style={{ marginBottom: 6 }}>
                   <span className={`sw-badge ${src.badgeClass}`}>
-                    <Building2 size={11} /> {src.short}: {rec.sourceHospital?.name}
+                    <Building2 size={11} /> {shortLabel}: {hospLabel}
                   </span>
-                  <span className="sw-badge sw-badge-neutral">{CATEGORY_LABEL[rec.category] || rec.category}</span>
+                  <span className="sw-badge sw-badge-neutral">{catLabel}</span>
                   <span className="sw-badge sw-badge-neutral">{rec.resourceType}</span>
                   {isDoc && (
                     <span className="sw-badge sw-badge-plum">
@@ -51,9 +58,9 @@ export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocume
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <Calendar size={12} /> {formatDate(rec.effectiveDate)}
                   </span>
-                  <span>Local ID: <code>{rec.sourceRecordId}</code></span>
-                  {rec.document?.encounterRef && <span>Encounter: <code>{rec.document.encounterRef}</code></span>}
-                  {rec.performer && <span>By: {rec.performer}</span>}
+                  <span>{t('recordList.localId')} <code>{rec.sourceRecordId}</code></span>
+                  {rec.document?.encounterRef && <span>{t('recordList.encounter')} <code>{rec.document.encounterRef}</code></span>}
+                  {rec.performer && <span>{t('recordList.by')} {rec.performer}</span>}
                 </div>
               </div>
               <div style={{ textAlign: 'right' }}>
@@ -79,7 +86,7 @@ export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocume
                       className="sw-btn sw-btn-primary sw-btn-sm"
                       onClick={() => (onOpenDocument ? onOpenDocument(rec, docUrl) : window.open(docUrl, '_blank'))}
                     >
-                      <Eye size={13} /> Open {isImage ? 'Image' : 'PDF'}
+                      <Eye size={13} /> {isImage ? t('recordList.openImage') : t('recordList.openPdf')}
                     </button>
                     <a
                       className="sw-btn sw-btn-ghost sw-btn-sm"
@@ -100,6 +107,7 @@ export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocume
 }
 
 export function SourceStatusBanner({ sourcesStatus, partialFailure, warnings, onRetry }) {
+  const { t } = useI18n();
   if (!sourcesStatus || sourcesStatus.length === 0) return null;
   return (
     <div className="sw-stack" style={{ gap: 10, marginBottom: 16 }}>
@@ -107,7 +115,7 @@ export function SourceStatusBanner({ sourcesStatus, partialFailure, warnings, on
         <div className="sw-alert sw-alert-warn" role="alert">
           <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 2 }} />
           <div style={{ flex: 1 }}>
-            <strong>Hospital source unavailable.</strong> Some linked record sources could not be reached right now. Existing identity links and consents remain intact, and no fake fallback records are shown.
+            <strong>{t('recordList.sourceUnavailableTitle')}</strong> {t('recordList.sourceUnavailableDesc')}
             {warnings?.length > 0 && (
               <ul style={{ margin: '6px 0 0 18px', padding: 0 }}>
                 {warnings.map((w, idx) => <li key={idx}>{w}</li>)}
@@ -116,7 +124,7 @@ export function SourceStatusBanner({ sourcesStatus, partialFailure, warnings, on
           </div>
           {onRetry && (
             <button type="button" className="sw-btn sw-btn-ghost sw-btn-sm" onClick={onRetry}>
-              Retry
+              {t('recordList.retry')}
             </button>
           )}
         </div>

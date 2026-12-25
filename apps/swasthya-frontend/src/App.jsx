@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
+import { I18nProvider, useI18n } from './i18n/index.jsx';
 import { PortalLayout } from './layouts/PortalLayout.jsx';
 import { LandingPage } from './pages/LandingPage.jsx';
 import { LoginPage } from './pages/auth/LoginPage.jsx';
@@ -21,10 +22,11 @@ import { ProviderEmergencyPage } from './pages/provider/ProviderEmergencyPage.js
 
 function ProtectedPortal({ role, children }) {
   const { session, loading } = useAuth();
+  const { t } = useI18n();
   const location = useLocation();
 
   if (loading) {
-    return <div style={{ padding: 48, textAlign: 'center', color: '#625b6b' }}>Checking session...</div>;
+    return <div style={{ padding: 48, textAlign: 'center', color: '#625b6b' }}>{t('app.checkingSession')}</div>;
   }
   if (!session) {
     const next = encodeURIComponent(location.pathname + location.search);
@@ -67,10 +69,12 @@ export function AppRoutes() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
-    </AuthProvider>
+    <I18nProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </AuthProvider>
+    </I18nProvider>
   );
 }

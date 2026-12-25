@@ -253,8 +253,13 @@ hospitalLinkRouter.post('/link-requests', lookupLimiter, async (req, res, next) 
         userId: patient.user_id,
         patientId: patient.id,
         type: 'LINK_REQUEST',
-        title: `Confirm hospital linking: ${req.hospital.name}`,
-        message: `${parsed.staffName} requested to link local record ${parsed.externalPatientId} to your Swasthya ID (${patient.swasthya_id}). Open Connected Hospitals to verify (simulated OTP) or reject. Linking does NOT grant record-sharing consent.`,
+        i18nKey: 'notif.linkRequest',
+        params: {
+          hospitalName: req.hospital.name,
+          staffName: parsed.staffName,
+          externalPatientId: parsed.externalPatientId,
+          swasthyaId: patient.swasthya_id,
+        },
       },
       client
     );

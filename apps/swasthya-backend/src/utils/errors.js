@@ -1,9 +1,10 @@
 export class AppError extends Error {
-  constructor(status, code, message, details = undefined) {
+  constructor(status, code, message, details = undefined, params = undefined) {
     super(message);
     this.status = status;
     this.code = code;
     this.details = details;
+    this.params = params;
   }
 }
 
