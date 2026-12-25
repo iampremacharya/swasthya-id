@@ -298,7 +298,8 @@ emergencyRouter.post('/requests', requireAuth, requireRole('PROVIDER'), emergenc
 emergencyRouter.get('/sessions', requireAuth, requireRole('PROVIDER'), async (req, res, next) => {
   try {
     const actor = await resolvePortalProviderActor(req.auth);
-    const data = await listEmergencySessionsForActor(actor);
+    const locale = req.locale || resolveRequestLocale(req);
+    const data = await listEmergencySessionsForActor(actor, undefined, locale);
     sendSuccess(res, data);
   } catch (err) {
     next(err);

@@ -106,6 +106,7 @@ export async function aggregatePatientRecords({
       dateFrom: fromStr,
       dateTo: toStr,
       correlationId,
+      locale: norm,
     });
 
     if (!fetched.ok) {

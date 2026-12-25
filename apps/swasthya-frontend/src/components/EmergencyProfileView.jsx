@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Bell, Building2, CheckCircle2, Clock, Phone, ShieldAlert } from 'lucide-react';
 import { useI18n } from '../i18n/index.jsx';
+import { SOURCE_META } from '../services/api.js';
 
 const VERIF_CLS = {
   LAB_VERIFIED: 'sw-badge-mint',
@@ -54,10 +55,11 @@ export function EmergencyProfileView({ profile, emergencyContact = null }) {
                 : h.status === 'NOT_MAPPED'
                   ? 'sw-badge-neutral'
                   : 'sw-badge-danger';
+            const hLabel = SOURCE_META[h.hospitalCode] ? t(`sources.${h.hospitalCode}.label`) : h.hospitalName;
             return (
               <span key={h.hospitalCode} className={`sw-badge ${cls}`}>
                 {h.status === 'OK' ? <CheckCircle2 size={12} /> : h.status === 'NOT_MAPPED' ? null : <AlertTriangle size={12} />}
-                {h.hospitalName}:{' '}
+                {hLabel}:{' '}
                 {h.status === 'OK'
                   ? h.itemCount > 0
                     ? t('emergencyView.onlineItems', { count: h.itemCount })
@@ -103,7 +105,11 @@ export function EmergencyProfileView({ profile, emergencyContact = null }) {
             }}
           >
             <div className="sw-between" style={{ marginBottom: 8 }}>
-              <h3 style={{ fontSize: 16 }}>{cat.label}</h3>
+              <h3 style={{ fontSize: 16 }}>
+                {t(`emergencyView.categories.${cat.category}`) !== `emergencyView.categories.${cat.category}`
+                  ? t(`emergencyView.categories.${cat.category}`)
+                  : cat.label}
+              </h3>
               {cat.hasConflict ? (
                 <span className="sw-badge sw-badge-danger"><AlertTriangle size={12} /> {t('emergencyView.conflictDetectedBadge')}</span>
               ) : cat.status === 'AVAILABLE' ? (
@@ -151,7 +157,12 @@ export function EmergencyProfileView({ profile, emergencyContact = null }) {
                       <VerificationBadge status={item.verificationStatus} t={t} />
                     </div>
                     <div className="sw-muted" style={{ marginTop: 5, display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 11.5 }}>
-                      <span><Building2 size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />{item.sourceHospital?.name}</span>
+                      <span>
+                        <Building2 size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
+                        {SOURCE_META[item.sourceHospital?.code]
+                          ? t(`sources.${item.sourceHospital.code}.label`)
+                          : item.sourceHospital?.name}
+                      </span>
                       <span><Clock size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />{t('emergencyView.updatedLabel')} {formatRecordDate(item.lastUpdated)}</span>
                       <span>{t('emergencyView.refLabel')} <code>{item.sourceRef || item.recordId}</code></span>
                     </div>

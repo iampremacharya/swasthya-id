@@ -41,7 +41,13 @@ export function PatientHistoryPage() {
                 <tr key={l.id}>
                   <td>{formatDateTime(l.created_at)}</td>
                   <td><code>{l.action}</code></td>
-                  <td>{l.provider_name ? `${l.provider_name} (${l.hospital_name || ''})` : l.actor_role}</td>
+                  <td>
+                    {l.provider_name
+                      ? `${l.provider_name} (${l.hospital_name || ''})`
+                      : t(`roles.${l.actor_role}`) !== `roles.${l.actor_role}`
+                        ? t(`roles.${l.actor_role}`)
+                        : l.actor_role}
+                  </td>
                   <td><span className={`sw-badge ${statusBadgeClass(l.decision)}`}>{statusText(l.decision)}</span></td>
                   <td className="sw-muted">
                     {l.reason_code && <code>{l.reason_code}</code>}{' '}

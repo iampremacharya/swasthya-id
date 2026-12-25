@@ -51,7 +51,7 @@ providerRouter.get('/hospitals', async (req, res, next) => {
        FROM hospitals WHERE status = 'ACTIVE' ORDER BY code ASC`
     );
     sendSuccess(res, [
-      { code: 'swasthya_id', name: msg.sourceLabels.swasthya_id || SOURCE_LABELS.swasthya_id, city: 'Platform Vault', integrationMode: 'PLATFORM_DB', status: 'ACTIVE' },
+      { code: 'swasthya_id', name: msg.sourceLabels.swasthya_id || SOURCE_LABELS.swasthya_id, city: msg.platformVaultCity, integrationMode: 'PLATFORM_DB', status: 'ACTIVE' },
       ...result.rows,
     ]);
   } catch (err) {
@@ -142,6 +142,8 @@ providerRouter.get('/patients/:swasthyaId', lookupLimiter, async (req, res, next
 
 providerRouter.get('/sessions', async (req, res, next) => {
   try {
+    const locale = req.locale || resolveRequestLocale(req);
+    const msg = getMessages(locale);
     await pool.query(
       `UPDATE share_sessions SET status = 'EXPIRED', updated_at = NOW()
        WHERE provider_id = $1 AND status = 'AUTHORIZED' AND access_expires_at <= NOW()`,
@@ -172,7 +174,7 @@ providerRouter.get('/sessions', async (req, res, next) => {
         status: r.status,
         patient: {
           swasthyaId: r.swasthya_id,
-          displayName: r.status === 'AUTHORIZED' ? r.patient_name : `Swasthya Patient (${r.swasthya_id})`,
+          displayName: r.status === 'AUTHORIZED' ? r.patient_name : msg.maskedPatientName(r.swasthya_id),
         },
         requestedSources: r.requested_sources,
         requestedCategories: r.requested_categories,

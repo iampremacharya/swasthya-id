@@ -7,7 +7,7 @@ import { SOURCE_META, api, statusBadgeClass } from '../../services/api.js';
 
 export function ProviderDashboard() {
   const { session } = useAuth();
-  const { t, formatDateTime } = useI18n();
+  const { t, locale, formatDateTime } = useI18n();
   const [sessions, setSessions] = useState([]);
   const [error, setError] = useState('');
 
@@ -15,7 +15,7 @@ export function ProviderDashboard() {
     api('/api/providers/sessions')
       .then(setSessions)
       .catch((err) => setError(err.message));
-  }, []);
+  }, [locale]);
 
   const profile = session?.profile;
   const authorized = sessions.filter((s) => s.status === 'AUTHORIZED');
@@ -27,7 +27,10 @@ export function ProviderDashboard() {
       <div className="sw-between">
         <div>
           <span className="sw-badge sw-badge-mint" style={{ marginBottom: 6 }}>
-            <Building2 size={12} /> {profile?.hospital?.name}
+            <Building2 size={12} />{' '}
+            {SOURCE_META[profile?.hospital?.code]
+              ? t(`sources.${profile.hospital.code}.label`)
+              : profile?.hospital?.name}
           </span>
           <h1 style={{ fontSize: 26 }}>{profile?.fullName}</h1>
           <p className="sw-muted" style={{ margin: '4px 0 0' }}>

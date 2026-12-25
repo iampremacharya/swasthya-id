@@ -47,7 +47,11 @@ function RequestCard({ reqItem, onRefresh }) {
           </div>
           <h2 style={{ fontSize: 18 }}>
             {reqItem.provider
-              ? `${reqItem.provider.name} — ${reqItem.provider.hospitalName}`
+              ? `${reqItem.provider.name} — ${
+                  SOURCE_META[reqItem.provider.hospitalCode]
+                    ? t(`sources.${reqItem.provider.hospitalCode}.label`)
+                    : reqItem.provider.hospitalName
+                }`
               : t('requests.waitingScan')}
           </h2>
           {reqItem.provider && (

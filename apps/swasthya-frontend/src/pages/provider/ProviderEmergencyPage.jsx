@@ -89,8 +89,6 @@ export function ProviderEmergencyPage() {
         loadedActiveOnce.current = true;
         const firstActive = list.find((s) => s.status === 'ACTIVE');
         if (firstActive) openSessionProfile(firstActive.sessionId);
-      } else if (activeSessionIdRef.current) {
-        openSessionProfile(activeSessionIdRef.current);
       }
     });
   }, [loadSessions, openSessionProfile, locale]);
@@ -207,7 +205,7 @@ export function ProviderEmergencyPage() {
               {t('providerEmergency.gender', { gender: genderDisplay(lookupResult.gender) })} ·{' '}
               {t('providerEmergency.mappedHospitals', { count: lookupResult.mappedHospitalCount })}{' '}
               ({lookupResult.mappedToRequestingHospital ? t('providerEmergency.mappedToYours') : t('providerEmergency.notMappedToYours')})
-              <div style={{ marginTop: 3, fontSize: 12 }}>{lookupResult.notice}</div>
+              <div style={{ marginTop: 3, fontSize: 12 }}>{t('providerEmergency.lookupNotice')}</div>
             </div>
           </div>
 

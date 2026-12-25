@@ -99,22 +99,22 @@ patientRouter.get('/me/hospitals', async (req, res, next) => {
       [req.auth.patientId]
     );
 
+    const locale = req.locale || resolveRequestLocale(req);
     const healthMap = {};
     if (checkHealth) {
       await Promise.all(
         mapped.rows.map(async (h) => {
-          healthMap[h.code] = await checkHospitalHealth(h.code);
+          healthMap[h.code] = await checkHospitalHealth(h.code, locale);
         })
       );
     }
 
-    const locale = req.locale || resolveRequestLocale(req);
     const msg = getMessages(locale);
     const sources = [
       {
         code: 'swasthya_id',
         name: msg.sourceLabels.swasthya_id || SOURCE_LABELS.swasthya_id,
-        city: 'Platform Vault',
+        city: msg.platformVaultCity,
         connected: true,
         linkStatus: 'VERIFIED',
         localPatientId: req.auth.swasthyaId,
@@ -511,6 +511,7 @@ patientRouter.get('/me/documents/:hospitalCode/:docId/content', async (req, res,
     }
 
     const mapping = mappingRes.rows[0];
+    const locale = req.locale || resolveRequestLocale(req);
     const result = await fetchAndStreamHospitalBinary({
       hospitalCode,
       externalPatientId: mapping.external_patient_id,
@@ -518,6 +519,7 @@ patientRouter.get('/me/documents/:hospitalCode/:docId/content', async (req, res,
       download,
       correlationId: `patient-${req.auth.swasthyaId}-${docId}`,
       res,
+      locale,
     });
 
     if (!result.ok) {

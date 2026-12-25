@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Building2, Search, Send, ShieldAlert } from 'lucide-react';
 import { useI18n } from '../../i18n/index.jsx';
-import { CATEGORY_OPTIONS, DURATION_OPTIONS, api } from '../../services/api.js';
+import { CATEGORY_OPTIONS, DURATION_OPTIONS, SOURCE_META, api } from '../../services/api.js';
 
 export function RequestAccessPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const navigate = useNavigate();
   const [swasthyaId, setSwasthyaId] = useState('SW-10001');
   const [patient, setPatient] = useState(null);
@@ -18,8 +18,15 @@ export function RequestAccessPage() {
   const [dateTo, setDateTo] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [purpose, setPurpose] = useState(() => t('requestAccess.defaultPurpose'));
+  const [purposeEdited, setPurposeEdited] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submitBusy, setSubmitBusy] = useState(false);
+
+  useEffect(() => {
+    if (!purposeEdited) {
+      setPurpose(t('requestAccess.defaultPurpose'));
+    }
+  }, [locale, purposeEdited, t]);
 
   async function searchPatient(e) {
     e.preventDefault();
@@ -113,7 +120,7 @@ export function RequestAccessPage() {
             <div>
               <strong>{patient.displayName} ({patient.swasthyaId})</strong> —{' '}
               {t('requestAccess.birthGender', { year: patient.birthYear || t('common.notAvailableDash'), gender: genderDisplay(patient.gender) })}
-              <div style={{ marginTop: 2 }}>{patient.notice}</div>
+              <div style={{ marginTop: 2 }}>{t('requestAccess.lookupNotice')}</div>
             </div>
           </div>
 
@@ -125,7 +132,7 @@ export function RequestAccessPage() {
                   <input type="checkbox" checked={sources.includes(src.code)} onChange={() => toggle(sources, setSources, src.code)} />
                   <div>
                     <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
-                      <Building2 size={14} /> {src.name}
+                      <Building2 size={14} /> {SOURCE_META[src.code] ? t(`sources.${src.code}.label`) : src.name}
                     </div>
                     <div className="sw-muted">{src.mapped ? t('requestAccess.mappedAvailable') : t('requestAccess.noVerifiedMapping')}</div>
                   </div>
@@ -168,7 +175,17 @@ export function RequestAccessPage() {
 
           <div className="sw-field" style={{ marginBottom: 0 }}>
             <label htmlFor="req-purpose">{t('requestAccess.purposeLabel')}</label>
-            <textarea id="req-purpose" rows={3} minLength={5} value={purpose} onChange={(e) => setPurpose(e.target.value)} required />
+            <textarea
+              id="req-purpose"
+              rows={3}
+              minLength={5}
+              value={purpose}
+              onChange={(e) => {
+                setPurposeEdited(true);
+                setPurpose(e.target.value);
+              }}
+              required
+            />
           </div>
 
           {submitError && <div className="sw-alert sw-alert-danger">{submitError}</div>}

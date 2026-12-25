@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { config } from '../config/index.js';
+import { getMessages } from '../i18n/messages.js';
 
 // Trusted server-side registry mapping hospital codes ONLY to configured HTTP FHIR endpoints.
 // Never accepts URLs or module names from client input.
@@ -14,13 +15,15 @@ export async function fetchHospitalFhirRecords({
   dateFrom,
   dateTo,
   correlationId,
+  locale = 'en',
 }) {
+  const fhirMsg = getMessages(locale).fhir;
   const endpoint = getHospitalFhirEndpoint(hospitalCode);
   if (!endpoint) {
     return {
       ok: false,
       status: 'NOT_CONFIGURED',
-      message: `No FHIR adapter endpoint is configured for ${hospitalCode}.`,
+      message: fhirMsg.notConfigured(hospitalCode),
       resources: [],
     };
   }
@@ -29,7 +32,7 @@ export async function fetchHospitalFhirRecords({
     return {
       ok: false,
       status: 'AUTH_NOT_CONFIGURED',
-      message: `Server-to-server API key for ${endpoint.name} is not configured.`,
+      message: fhirMsg.authNotConfigured(endpoint.name),
       resources: [],
     };
   }
@@ -62,7 +65,7 @@ export async function fetchHospitalFhirRecords({
       return {
         ok: true,
         status: 'OK',
-        message: 'No matching local patient record found at this hospital.',
+        message: fhirMsg.noLocalPatient,
         hospitalName: endpoint.name,
         resources: [],
       };
@@ -73,7 +76,7 @@ export async function fetchHospitalFhirRecords({
         ok: false,
         status: 'UNAVAILABLE',
         httpStatus: response.status,
-        message: `${endpoint.name} FHIR adapter returned HTTP ${response.status}.`,
+        message: fhirMsg.httpError(endpoint.name, response.status),
         hospitalName: endpoint.name,
         resources: [],
       };
@@ -97,8 +100,8 @@ export async function fetchHospitalFhirRecords({
       ok: false,
       status: 'UNAVAILABLE',
       message: isTimeout
-        ? `${endpoint.name} FHIR adapter timed out after ${config.fhir.timeoutMs} ms.`
-        : `${endpoint.name} FHIR adapter is currently unreachable.`,
+        ? fhirMsg.timeout(endpoint.name, config.fhir.timeoutMs)
+        : fhirMsg.unreachable(endpoint.name),
       hospitalName: endpoint.name,
       resources: [],
     };
@@ -111,13 +114,15 @@ export async function fetchHospitalEmergencyProfile({
   hospitalCode,
   externalPatientId,
   correlationId,
+  locale = 'en',
 }) {
+  const fhirMsg = getMessages(locale).fhir;
   const endpoint = getHospitalFhirEndpoint(hospitalCode);
   if (!endpoint) {
     return {
       ok: false,
       status: 'NOT_CONFIGURED',
-      message: `No FHIR adapter endpoint is configured for ${hospitalCode}.`,
+      message: fhirMsg.notConfigured(hospitalCode),
       hospitalName: hospitalCode,
       resources: [],
     };
@@ -126,7 +131,7 @@ export async function fetchHospitalEmergencyProfile({
     return {
       ok: false,
       status: 'AUTH_NOT_CONFIGURED',
-      message: `Server-to-server API key for ${endpoint.name} is not configured.`,
+      message: fhirMsg.authNotConfigured(endpoint.name),
       hospitalName: endpoint.name,
       resources: [],
     };
@@ -153,7 +158,7 @@ export async function fetchHospitalEmergencyProfile({
       return {
         ok: true,
         status: 'OK',
-        message: 'No matching local patient record found at this hospital.',
+        message: fhirMsg.noLocalPatient,
         hospitalName: endpoint.name,
         resources: [],
       };
@@ -164,7 +169,7 @@ export async function fetchHospitalEmergencyProfile({
         ok: false,
         status: 'UNAVAILABLE',
         httpStatus: response.status,
-        message: `${endpoint.name} is currently unavailable (HTTP ${response.status}). Existing records at this hospital could not be checked.`,
+        message: fhirMsg.emgHttpError(endpoint.name, response.status),
         hospitalName: endpoint.name,
         resources: [],
       };
@@ -188,8 +193,8 @@ export async function fetchHospitalEmergencyProfile({
       ok: false,
       status: 'UNAVAILABLE',
       message: isTimeout
-        ? `${endpoint.name} timed out after ${config.fhir.timeoutMs} ms. Absence of data here does NOT mean no records exist.`
-        : `${endpoint.name} is offline or unreachable. Absence of data here does NOT mean no records exist.`,
+        ? fhirMsg.emgTimeout(endpoint.name, config.fhir.timeoutMs)
+        : fhirMsg.emgUnreachable(endpoint.name),
       hospitalName: endpoint.name,
       resources: [],
     };
@@ -198,10 +203,11 @@ export async function fetchHospitalEmergencyProfile({
   }
 }
 
-export async function checkHospitalHealth(hospitalCode) {
+export async function checkHospitalHealth(hospitalCode, locale = 'en') {
+  const fhirMsg = getMessages(locale).fhir;
   const endpoint = getHospitalFhirEndpoint(hospitalCode);
   if (!endpoint) {
-    return { status: 'NOT_CONFIGURED', message: 'Hospital endpoint not configured.' };
+    return { status: 'NOT_CONFIGURED', message: fhirMsg.healthNotConfigured };
   }
   const healthUrl = `${endpoint.baseUrl.replace(/\/fhir$/i, '')}/api/health`;
   const controller = new AbortController();
@@ -209,7 +215,7 @@ export async function checkHospitalHealth(hospitalCode) {
   try {
     const res = await fetch(healthUrl, { method: 'GET', signal: controller.signal });
     if (!res.ok) {
-      return { status: 'UNAVAILABLE', message: `${endpoint.name} returned HTTP ${res.status}.` };
+      return { status: 'UNAVAILABLE', message: fhirMsg.healthHttpError(endpoint.name, res.status) };
     }
     return { status: 'ONLINE', message: null };
   } catch (err) {
@@ -217,8 +223,8 @@ export async function checkHospitalHealth(hospitalCode) {
       status: 'UNAVAILABLE',
       message:
         err?.name === 'AbortError'
-          ? `${endpoint.name} health check timed out.`
-          : `${endpoint.name} is currently offline or unreachable.`,
+          ? fhirMsg.healthTimeout(endpoint.name)
+          : fhirMsg.healthUnreachable(endpoint.name),
     };
   } finally {
     clearTimeout(timer);
@@ -236,16 +242,20 @@ export async function fetchAndStreamHospitalBinary({
   download = false,
   correlationId,
   res,
+  locale = 'en',
 }) {
+  const msg = getMessages(locale);
+  const fhirMsg = msg.fhir;
+  const errMsg = msg.errors;
   const endpoint = getHospitalFhirEndpoint(hospitalCode);
   if (!endpoint) {
-    return { ok: false, status: 404, code: 'HOSPITAL_NOT_FOUND', message: `Hospital ${hospitalCode} is not configured.` };
+    return { ok: false, status: 404, code: 'HOSPITAL_NOT_FOUND', message: errMsg.HOSPITAL_NOT_FOUND };
   }
   if (!endpoint.apiKey) {
-    return { ok: false, status: 503, code: 'AUTH_NOT_CONFIGURED', message: `API key for ${endpoint.name} is not configured.` };
+    return { ok: false, status: 503, code: 'AUTH_NOT_CONFIGURED', message: fhirMsg.authNotConfigured(endpoint.name) };
   }
   if (!/^[A-Za-z0-9_-]{3,40}$/.test(String(docId || ''))) {
-    return { ok: false, status: 400, code: 'INVALID_DOCUMENT_ID', message: 'Invalid document identifier.' };
+    return { ok: false, status: 400, code: 'INVALID_DOCUMENT_ID', message: errMsg.INVALID_DOCUMENT_ID };
   }
 
   const params = new URLSearchParams({ patient: externalPatientId });
@@ -267,25 +277,25 @@ export async function fetchAndStreamHospitalBinary({
     });
 
     if (upstream.status === 404) {
-      return { ok: false, status: 404, code: 'DOCUMENT_NOT_FOUND', message: `Document ${docId} was not found at ${endpoint.name} for this patient.` };
+      return { ok: false, status: 404, code: 'DOCUMENT_NOT_FOUND', message: fhirMsg.docNotFound(docId, endpoint.name) };
     }
     if (!upstream.ok) {
       return {
         ok: false,
         status: upstream.status === 401 || upstream.status === 403 ? 502 : upstream.status,
         code: 'UPSTREAM_ERROR',
-        message: `${endpoint.name} could not serve this document (HTTP ${upstream.status}).`,
+        message: fhirMsg.docUpstreamError(endpoint.name, upstream.status),
       };
     }
 
     const rawMime = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     if (!ALLOWED_PROXY_MIMES.has(rawMime)) {
-      return { ok: false, status: 415, code: 'UNSUPPORTED_CONTENT_TYPE', message: 'Hospital returned an unsupported document content type.' };
+      return { ok: false, status: 415, code: 'UNSUPPORTED_CONTENT_TYPE', message: errMsg.UNSUPPORTED_CONTENT_TYPE };
     }
 
     const declaredLength = Number(upstream.headers.get('content-length') || 0);
     if (declaredLength > config.fhir.documentMaxBytes) {
-      return { ok: false, status: 413, code: 'DOCUMENT_TOO_LARGE', message: 'Document exceeds central proxy streaming size limit.' };
+      return { ok: false, status: 413, code: 'DOCUMENT_TOO_LARGE', message: errMsg.DOCUMENT_TOO_LARGE };
     }
 
     const filenameHeader = upstream.headers.get('x-swasthya-filename');
@@ -316,7 +326,7 @@ export async function fetchAndStreamHospitalBinary({
       if (totalBytes > config.fhir.documentMaxBytes) {
         reader.cancel().catch(() => {});
         res.destroy();
-        return { ok: false, aborted: true, status: 413, code: 'DOCUMENT_TOO_LARGE', message: 'Document exceeded streaming limit.' };
+        return { ok: false, aborted: true, status: 413, code: 'DOCUMENT_TOO_LARGE', message: errMsg.DOCUMENT_TOO_LARGE };
       }
       res.write(Buffer.from(value));
     }
@@ -325,7 +335,7 @@ export async function fetchAndStreamHospitalBinary({
   } catch (err) {
     if (res.headersSent) {
       res.destroy(err);
-      return { ok: false, aborted: true, status: 502, code: 'STREAM_ERROR', message: 'Stream interrupted.' };
+      return { ok: false, aborted: true, status: 502, code: 'STREAM_ERROR', message: errMsg.STREAM_ERROR };
     }
     const isTimeout = err?.name === 'AbortError';
     return {
@@ -333,8 +343,8 @@ export async function fetchAndStreamHospitalBinary({
       status: 503,
       code: 'HOSPITAL_UNAVAILABLE',
       message: isTimeout
-        ? `${endpoint.name} timed out while retrieving the document.`
-        : `${endpoint.name} is currently unavailable. Please retry when the hospital comes back online.`,
+        ? fhirMsg.docTimeout(endpoint.name)
+        : fhirMsg.docUnavailable(endpoint.name),
     };
   } finally {
     clearTimeout(timer);

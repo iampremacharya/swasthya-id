@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Building2, CheckCircle2, Clock, Database, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
 import { useI18n } from '../../i18n/index.jsx';
-import { api } from '../../services/api.js';
+import { SOURCE_META, api } from '../../services/api.js';
 
 export function ConnectedHospitalsPage() {
   const { t, locale, formatDateTime } = useI18n();
@@ -113,7 +113,7 @@ export function ConnectedHospitalsPage() {
                     <span className="sw-badge sw-badge-warn"><Clock size={12} /> {statusText('PENDING_VERIFICATION')}</span>
                     <span className="sw-badge sw-badge-plum">{t('hospitals.identityLinkOnly')}</span>
                   </div>
-                  <h3 style={{ fontSize: 17 }}>{lr.hospitalName}</h3>
+                  <h3 style={{ fontSize: 17 }}>{SOURCE_META[lr.hospitalCode] ? t(`sources.${lr.hospitalCode}.label`) : lr.hospitalName}</h3>
                   <div className="sw-muted">
                     {t('hospitals.localHospitalId')} <code>{lr.externalPatientId}</code> · {t('hospitals.initiatedBy')} {lr.initiatedByStaff} · {t('hospitals.expires')} {formatDateTime(lr.expiresAt)}
                   </div>
@@ -174,7 +174,7 @@ export function ConnectedHospitalsPage() {
               <div className="sw-row">
                 <Building2 size={20} color="#49265c" />
                 <div>
-                  <h2 style={{ fontSize: 17 }}>{h.name}</h2>
+                  <h2 style={{ fontSize: 17 }}>{SOURCE_META[h.code] ? t(`sources.${h.code}.label`) : h.name}</h2>
                   <div className="sw-muted">{h.city}</div>
                 </div>
               </div>
@@ -234,7 +234,7 @@ export function ConnectedHospitalsPage() {
               <tbody>
                 {linkRequests.map((lr) => (
                   <tr key={lr.id}>
-                    <td>{lr.hospitalName}</td>
+                    <td>{SOURCE_META[lr.hospitalCode] ? t(`sources.${lr.hospitalCode}.label`) : lr.hospitalName}</td>
                     <td><code>{lr.externalPatientId}</code></td>
                     <td><span className={`sw-badge ${lr.status === 'VERIFIED' ? 'sw-badge-mint' : lr.status === 'PENDING_VERIFICATION' ? 'sw-badge-warn' : 'sw-badge-danger'}`}>{statusText(lr.status)}</span></td>
                     <td>{formatDateTime(lr.createdAt)}</td>

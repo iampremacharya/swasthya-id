@@ -445,6 +445,7 @@ export async function retrieveLiveEmergencyProfile(
       hospitalCode: h.code,
       externalPatientId: h.external_patient_id,
       correlationId,
+      locale,
     });
 
     if (!res.ok) {

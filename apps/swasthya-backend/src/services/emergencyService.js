@@ -599,8 +599,9 @@ export async function createEmergencyAccessRequest(
 }
 
 // List ONLY this doctor's own emergency sessions (no cross-doctor session leakage!).
-export async function listEmergencySessionsForActor(actor, db = pool) {
+export async function listEmergencySessionsForActor(actor, db = pool, locale = 'en') {
   await expireStaleEmergencySessions(db);
+  const msg = getMessages(locale);
   const res = await db.query(
     `SELECT s.id, s.request_id, s.status, s.started_at, s.expires_at, s.revoked_at, s.actor_channel,
             r.emergency_reason_code, r.created_at AS requested_at,
@@ -633,7 +634,7 @@ export async function listEmergencySessionsForActor(actor, db = pool) {
         remainingSeconds,
         patient: {
           swasthyaId: row.swasthya_id,
-          displayName: row.status === 'ACTIVE' ? row.patient_name : `Swasthya Patient (${row.swasthya_id})`,
+          displayName: row.status === 'ACTIVE' ? row.patient_name : msg.maskedPatientName(row.swasthya_id),
         },
       };
     }),

@@ -20,7 +20,7 @@ export function normalizeLocale(val) {
 
 export function readStoredLocale() {
   try {
-    if (typeof window !== 'undefined' && window.localStorage) {
+    if (typeof window !== 'undefined' && typeof window.localStorage?.getItem === 'function') {
       return normalizeLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY));
     }
   } catch {
@@ -103,7 +103,7 @@ export function I18nProvider({ children, initialLocale }) {
     setLocaleState(norm);
     setApiLocale(norm);
     try {
-      if (typeof window !== 'undefined' && window.localStorage) {
+      if (typeof window !== 'undefined' && typeof window.localStorage?.setItem === 'function') {
         window.localStorage.setItem(LOCALE_STORAGE_KEY, norm);
       }
     } catch {

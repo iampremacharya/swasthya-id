@@ -107,7 +107,7 @@ export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocume
 }
 
 export function SourceStatusBanner({ sourcesStatus, partialFailure, warnings, onRetry }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   if (!sourcesStatus || sourcesStatus.length === 0) return null;
   return (
     <div className="sw-stack" style={{ gap: 10, marginBottom: 16 }}>
@@ -130,16 +130,23 @@ export function SourceStatusBanner({ sourcesStatus, partialFailure, warnings, on
         </div>
       )}
       <div className="sw-row">
-        {sourcesStatus.map((s) => (
-          <span
-            key={s.sourceCode}
-            className={`sw-badge ${
-              s.status === 'OK' ? 'sw-badge-mint' : s.status === 'NO_MAPPING' ? 'sw-badge-neutral' : 'sw-badge-danger'
-            }`}
-          >
-            {s.sourceName}: {s.status} ({s.recordCount})
-          </span>
-        ))}
+        {sourcesStatus.map((s) => {
+          const sLabel =
+            locale === 'ne' && SOURCE_META[s.sourceCode]
+              ? t(`sources.${s.sourceCode}.label`)
+              : s.sourceName || (SOURCE_META[s.sourceCode] ? t(`sources.${s.sourceCode}.label`) : s.sourceCode);
+          const stLabel = t(`statuses.${s.status}`) !== `statuses.${s.status}` ? t(`statuses.${s.status}`) : s.status;
+          return (
+            <span
+              key={s.sourceCode}
+              className={`sw-badge ${
+                s.status === 'OK' ? 'sw-badge-mint' : s.status === 'NO_MAPPING' ? 'sw-badge-neutral' : 'sw-badge-danger'
+              }`}
+            >
+              {sLabel}: {stLabel} ({s.recordCount})
+            </span>
+          );
+        })}
       </div>
     </div>
   );

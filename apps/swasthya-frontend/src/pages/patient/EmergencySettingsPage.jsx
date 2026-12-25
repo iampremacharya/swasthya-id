@@ -542,7 +542,8 @@ export function EmergencySettingsPage() {
                   <div key={n.id} style={{ padding: 10, borderRadius: 9, border: '1px solid #e6e0ea', background: '#faf9fc' }}>
                     <div className="sw-between">
                       <strong style={{ fontSize: 12.5 }}>
-                        {n.recipient_type === 'EMERGENCY_CONTACT' ? t('emergencySettings.recipientEmergencyContact') : t('emergencySettings.recipientPatient')} · {n.channel}
+                        {n.recipient_type === 'EMERGENCY_CONTACT' ? t('emergencySettings.recipientEmergencyContact') : t('emergencySettings.recipientPatient')} ·{' '}
+                        {t(`channels.${n.channel}`) !== `channels.${n.channel}` ? t(`channels.${n.channel}`) : n.channel}
                       </strong>
                       <span className={`sw-badge ${n.status === 'DELIVERED' || n.status === 'SIMULATED' ? 'sw-badge-mint' : n.status === 'FAILED' ? 'sw-badge-danger' : 'sw-badge-neutral'}`}>
                         {statusText(n.status)}

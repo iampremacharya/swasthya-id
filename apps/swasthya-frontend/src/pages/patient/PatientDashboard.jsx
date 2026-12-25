@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bell, Building2, ClipboardCheck, FileHeart, QrCode, ShieldCheck, Siren } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth.jsx';
 import { useI18n } from '../../i18n/index.jsx';
-import { api, statusBadgeClass } from '../../services/api.js';
+import { SOURCE_META, api, statusBadgeClass } from '../../services/api.js';
 
 export function PatientDashboard() {
   const { session } = useAuth();
@@ -138,7 +138,7 @@ export function PatientDashboard() {
             {hospitals.map((h) => (
               <div key={h.code} className="sw-between" style={{ padding: '10px 12px', border: '1px solid #e6e0ea', borderRadius: 10 }}>
                 <div>
-                  <div style={{ fontWeight: 600 }}>{h.name}</div>
+                  <div style={{ fontWeight: 600 }}>{SOURCE_META[h.code] ? t(`sources.${h.code}.label`) : h.name}</div>
                   <div className="sw-muted">
                     {h.city} ·{' '}
                     {h.connected ? (
@@ -174,7 +174,7 @@ export function PatientDashboard() {
                     <div className="sw-between">
                       <strong style={{ fontSize: 13 }}>{rendered.title}</strong>
                       <span className={`sw-badge ${statusBadgeClass(n.type === 'CONSENT_REVOKED' ? 'REVOKED' : n.type === 'CONSENT_APPROVED' ? 'APPROVED' : 'PENDING_CONSENT')}`}>
-                        {n.type}
+                        {t(`notificationTypes.${n.type}`) !== `notificationTypes.${n.type}` ? t(`notificationTypes.${n.type}`) : n.type}
                       </span>
                     </div>
                     <div className="sw-muted" style={{ marginTop: 3 }}>{rendered.message}</div>

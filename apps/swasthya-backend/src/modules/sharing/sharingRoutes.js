@@ -538,13 +538,15 @@ sharingRouter.get('/:id', requireAuth, async (req, res, next) => {
       await pool.query(`UPDATE share_sessions SET status = 'EXPIRED', updated_at = NOW() WHERE id = $1`, [row.id]);
     }
 
+    const locale = req.locale || resolveRequestLocale(req);
+    const msg = getMessages(locale);
     sendSuccess(res, {
       id: row.id,
       initiationType: row.initiation_type,
       status,
       patient: {
         swasthyaId: row.swasthya_id,
-        fullName: isOwningPatient || status === SESSION_STATUS.AUTHORIZED ? row.patient_name : `Swasthya Patient (${row.swasthya_id})`,
+        fullName: isOwningPatient || status === SESSION_STATUS.AUTHORIZED ? row.patient_name : msg.maskedPatientName(row.swasthya_id),
       },
       provider: row.provider_name
         ? {
@@ -1080,6 +1082,7 @@ sharingRouter.get('/:id/documents/:hospitalCode/:docId/content', requireAuth, re
     }
 
     const mapping = mappingRes.rows[0];
+    const locale = req.locale || resolveRequestLocale(req);
     const result = await fetchAndStreamHospitalBinary({
       hospitalCode,
       externalPatientId: mapping.external_patient_id,
@@ -1087,6 +1090,7 @@ sharingRouter.get('/:id/documents/:hospitalCode/:docId/content', requireAuth, re
       download,
       correlationId: `session-${req.params.id}-${docId}`,
       res,
+      locale,
     });
 
     if (!result.ok) {

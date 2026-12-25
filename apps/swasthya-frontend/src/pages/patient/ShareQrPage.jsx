@@ -13,11 +13,18 @@ export function ShareQrPage() {
   const [dateTo, setDateTo] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [purpose, setPurpose] = useState(() => t('shareQr.defaultPurpose'));
+  const [purposeEdited, setPurposeEdited] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState(null);
   const [liveStatus, setLiveStatus] = useState(null);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!purposeEdited) {
+      setPurpose(t('shareQr.defaultPurpose'));
+    }
+  }, [locale, purposeEdited, t]);
 
   useEffect(() => {
     api('/api/patients/me/hospitals')
@@ -104,7 +111,7 @@ export function ShareQrPage() {
                     onChange={() => toggleItem(sources, setSources, h.code)}
                   />
                   <div>
-                    <div style={{ fontWeight: 600 }}>{h.name}</div>
+                    <div style={{ fontWeight: 600 }}>{SOURCE_META[h.code] ? t(`sources.${h.code}.label`) : h.name}</div>
                     <div className="sw-muted">{h.connected ? t('shareQr.verifiedMapping') : t('shareQr.noMappingYet')}</div>
                   </div>
                 </label>
@@ -150,7 +157,14 @@ export function ShareQrPage() {
 
           <div className="sw-field" style={{ marginBottom: 0 }}>
             <label htmlFor="qr-purpose">{t('shareQr.purposeLabel')}</label>
-            <input id="qr-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+            <input
+              id="qr-purpose"
+              value={purpose}
+              onChange={(e) => {
+                setPurposeEdited(true);
+                setPurpose(e.target.value);
+              }}
+            />
           </div>
 
           <div className="sw-alert sw-alert-info">
@@ -204,7 +218,14 @@ export function ShareQrPage() {
               {liveStatus?.status === 'PENDING_CONSENT' && (
                 <div className="sw-alert sw-alert-warn">
                   <div>
-                    <strong>{t('shareQr.scannedAlert', { name: liveStatus.provider?.name || '', hospital: liveStatus.provider?.hospitalName || '' })}</strong>
+                    <strong>
+                      {t('shareQr.scannedAlert', {
+                        name: liveStatus.provider?.name || '',
+                        hospital: SOURCE_META[liveStatus.provider?.hospitalCode]
+                          ? t(`sources.${liveStatus.provider.hospitalCode}.label`)
+                          : liveStatus.provider?.hospitalName || '',
+                      })}
+                    </strong>
                     <div style={{ marginTop: 6 }}>
                       <Link to="/patient/requests" className="sw-btn sw-btn-primary sw-btn-sm">
                         {t('shareQr.enterOtpCta')}
