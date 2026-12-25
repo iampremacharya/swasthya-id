@@ -80,3 +80,49 @@ test('FHIR normalizer preserves Hospital A and Hospital B provenance and local I
   assert.equal(plat.sourceHospital.code, 'swasthya_id');
   assert.equal(plat.sourceRecordId, 'SWREC-1001');
 });
+
+test('FHIR normalizer maps DocumentReference metadata without embedding binaries', () => {
+  const doc = normalizeFhirResource(
+    {
+      resourceType: 'DocumentReference',
+      id: 'HA-DOC-901',
+      status: 'current',
+      meta: {
+        tag: [
+          { system: 'urn:swasthya:hospital-code', code: 'hospital-a' },
+          { system: 'urn:swasthya:local-record-id', code: 'HA-DOC-901' },
+          { system: 'urn:swasthya:category', code: 'DOCUMENT' },
+        ],
+      },
+      type: { text: 'Synthetic CBC Report' },
+      category: [{ coding: [{ code: 'BLOOD_TEST' }] }],
+      date: '2026-11-04T15:50:00Z',
+      author: [{ display: 'Anju Karki' }],
+      description: 'Lab report PDF',
+      context: { encounter: [{ reference: 'Encounter/HA-V-1002' }] },
+      content: [
+        {
+          attachment: {
+            contentType: 'application/pdf',
+            title: 'Synthetic CBC Report',
+            size: 3188,
+            url: 'Binary/HA-DOC-901',
+          },
+        },
+      ],
+      extension: [
+        { url: 'urn:swasthya:original-filename', valueString: 'cbc.pdf' },
+        { url: 'urn:swasthya:synthetic-document', valueBoolean: true },
+      ],
+    },
+    { hospitalCode: 'hospital-a', hospitalName: 'Dhading Valley General Hospital', swasthyaId: 'SW-10001' }
+  );
+
+  assert.equal(doc.category, 'DOCUMENT');
+  assert.equal(doc.document.docId, 'HA-DOC-901');
+  assert.equal(doc.document.mimeType, 'application/pdf');
+  assert.equal(doc.document.encounterRef, 'HA-V-1002');
+  assert.equal(doc.document.originalFilename, 'cbc.pdf');
+  assert.equal(doc.document.isSynthetic, true);
+  assert.equal(doc.sourceHospital.code, 'hospital-a');
+});

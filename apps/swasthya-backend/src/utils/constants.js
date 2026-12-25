@@ -12,6 +12,7 @@ export const VALID_CATEGORIES = [
   'LAB_REPORT',
   'DIAGNOSTIC_REPORT',
   'PRESCRIPTION',
+  'DOCUMENT',
 ];
 
 export const CATEGORY_LABELS = {
@@ -20,6 +21,7 @@ export const CATEGORY_LABELS = {
   LAB_REPORT: 'Lab Reports & Vitals',
   DIAGNOSTIC_REPORT: 'Diagnostic & Imaging Reports',
   PRESCRIPTION: 'Prescriptions & Medications',
+  DOCUMENT: 'Uploaded Documents & Images',
 };
 
 export const SESSION_STATUS = {

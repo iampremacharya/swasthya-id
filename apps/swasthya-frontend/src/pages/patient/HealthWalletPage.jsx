@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, RefreshCw, X } from 'lucide-react';
+import { DocumentViewerModal } from '../../components/DocumentViewerModal.jsx';
 import { RecordList, SourceStatusBanner } from '../../components/RecordList.jsx';
 import { CATEGORY_OPTIONS, SOURCE_META, api, formatDateTime } from '../../services/api.js';
 
@@ -9,16 +10,21 @@ export function HealthWalletPage() {
   const [error, setError] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [selectedRecord, setSelectedRecord] = useState(null);
+  const [viewerDoc, setViewerDoc] = useState(null);
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState({ category: 'LAB_REPORT', display: '', value: '', unit: '', summary: '' });
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError('');
     const params = new URLSearchParams();
     if (sourceFilter) params.set('source', sourceFilter);
     if (categoryFilter) params.set('category', categoryFilter);
+    if (dateFrom) params.set('dateFrom', dateFrom);
+    if (dateTo) params.set('dateTo', dateTo);
     try {
       const res = await api(`/api/patients/me/records?${params.toString()}`);
       setData(res);
@@ -27,11 +33,11 @@ export function HealthWalletPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [sourceFilter, categoryFilter, dateFrom, dateTo]);
 
   useEffect(() => {
     load();
-  }, [sourceFilter, categoryFilter]);
+  }, [load]);
 
   async function addSelfRecord(e) {
     e.preventDefault();
@@ -46,13 +52,16 @@ export function HealthWalletPage() {
     }
   }
 
+  const buildPatientDocUrl = (rec) =>
+    `/api/patients/me/documents/${encodeURIComponent(rec.sourceHospital.code)}/${encodeURIComponent(rec.document.docId)}/content`;
+
   return (
     <div className="sw-stack">
       <div className="sw-between">
         <div>
           <h1 style={{ fontSize: 25 }}>My Health Records Wallet</h1>
           <p className="sw-muted" style={{ margin: '4px 0 0' }}>
-            Live normalized view across Swasthya ID database and authenticated hospital FHIR adapters.
+            Unified live timeline from Swasthya ID wallet and linked hospital FHIR adapters. Uploaded files stay stored at the originating hospital.
           </p>
         </div>
         <div className="sw-row">
@@ -70,7 +79,7 @@ export function HealthWalletPage() {
             <div className="sw-field">
               <label>Category</label>
               <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                {CATEGORY_OPTIONS.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+                {CATEGORY_OPTIONS.filter((c) => c.code !== 'DOCUMENT').map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
               </select>
             </div>
             <div className="sw-field">
@@ -98,26 +107,61 @@ export function HealthWalletPage() {
 
       <div className="sw-card">
         <div className="sw-row">
-          <div style={{ minWidth: 200 }}>
-            <label className="sw-muted" htmlFor="wf-src" style={{ display: 'block', marginBottom: 4 }}>Source</label>
+          <div style={{ minWidth: 190, flex: 1 }}>
+            <label className="sw-muted" htmlFor="wf-src" style={{ display: 'block', marginBottom: 4 }}>Hospital / Source</label>
             <select id="wf-src" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #e6e0ea', width: '100%' }}>
               <option value="">All sources</option>
               {Object.entries(SOURCE_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select>
           </div>
-          <div style={{ minWidth: 220 }}>
-            <label className="sw-muted" htmlFor="wf-cat" style={{ display: 'block', marginBottom: 4 }}>Category</label>
+          <div style={{ minWidth: 210, flex: 1 }}>
+            <label className="sw-muted" htmlFor="wf-cat" style={{ display: 'block', marginBottom: 4 }}>Record Category</label>
             <select id="wf-cat" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #e6e0ea', width: '100%' }}>
               <option value="">All categories</option>
               {CATEGORY_OPTIONS.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
             </select>
           </div>
+          <div style={{ minWidth: 150 }}>
+            <label className="sw-muted" htmlFor="wf-from" style={{ display: 'block', marginBottom: 4 }}>Date From</label>
+            <input id="wf-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #e6e0ea', width: '100%' }} />
+          </div>
+          <div style={{ minWidth: 150 }}>
+            <label className="sw-muted" htmlFor="wf-to" style={{ display: 'block', marginBottom: 4 }}>Date To</label>
+            <input id="wf-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #e6e0ea', width: '100%' }} />
+          </div>
+          {(sourceFilter || categoryFilter || dateFrom || dateTo) && (
+            <button type="button" className="sw-btn sw-btn-ghost sw-btn-sm" style={{ marginTop: 18 }} onClick={() => { setSourceFilter(''); setCategoryFilter(''); setDateFrom(''); setDateTo(''); }}>
+              Clear
+            </button>
+          )}
         </div>
       </div>
 
       {error && <div className="sw-alert sw-alert-danger">{error}</div>}
-      {data && <SourceStatusBanner sourcesStatus={data.sourcesStatus} partialFailure={data.partialFailure} warnings={data.warnings} />}
-      {loading ? <div className="sw-card">Fetching authorized records from independent sources...</div> : <RecordList records={data?.records || []} onSelect={setSelectedRecord} />}
+      {data && (
+        <SourceStatusBanner
+          sourcesStatus={data.sourcesStatus}
+          partialFailure={data.partialFailure}
+          warnings={data.warnings}
+          onRetry={load}
+        />
+      )}
+      {loading ? (
+        <div className="sw-card">Fetching authorized records from independent sources...</div>
+      ) : (
+        <RecordList
+          records={data?.records || []}
+          onSelect={(rec) => {
+            if (rec.resourceType === 'DocumentReference' && rec.document?.docId) {
+              setViewerDoc({ record: rec, url: buildPatientDocUrl(rec) });
+            } else {
+              setSelectedRecord(rec);
+            }
+          }}
+          documentUrlBuilder={buildPatientDocUrl}
+          onOpenDocument={(rec, url) => setViewerDoc({ record: rec, url })}
+        />
+      )}
 
       {selectedRecord && (
         <div className="sw-modal-backdrop" onClick={() => setSelectedRecord(null)}>
@@ -139,6 +183,14 @@ export function HealthWalletPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {viewerDoc && (
+        <DocumentViewerModal
+          record={viewerDoc.record}
+          documentUrl={viewerDoc.url}
+          onClose={() => setViewerDoc(null)}
+        />
       )}
     </div>
   );

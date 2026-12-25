@@ -1,6 +1,7 @@
 import express from 'express';
 import { config } from './config.js';
 import { operationOutcome, requireFhirServiceAuth } from './fhirAuth.js';
+import { buildContentDisposition, fileExists, openReadStream } from './storage.js';
 import {
   getPatientFhir,
   getEncountersFhir,
@@ -8,6 +9,8 @@ import {
   getObservationsFhir,
   getDiagnosticReportsFhir,
   getMedicationRequestsFhir,
+  getDocumentReferencesFhir,
+  getDocumentMetadataForPatient,
   getRecordsBundle,
 } from './fhirAdapter.js';
 
@@ -39,6 +42,8 @@ fhirRouter.get('/metadata', (_req, res) => {
           { type: 'Observation', interaction: [{ code: 'search-type' }] },
           { type: 'DiagnosticReport', interaction: [{ code: 'search-type' }] },
           { type: 'MedicationRequest', interaction: [{ code: 'search-type' }] },
+          { type: 'DocumentReference', interaction: [{ code: 'search-type' }] },
+          { type: 'Binary', interaction: [{ code: 'read' }] },
         ],
       },
     ],
@@ -153,6 +158,78 @@ fhirRouter.get('/MedicationRequest', async (req, res, next) => {
     if (!patient) return;
     const resources = await getMedicationRequestsFhir(patient, parseDateQuery(req.query));
     res.json(wrapBundle(resources));
+  } catch (err) {
+    next(err);
+  }
+});
+
+fhirRouter.get('/DocumentReference', async (req, res, next) => {
+  try {
+    const patient = requirePatientParam(req, res);
+    if (!patient) return;
+    const resources = await getDocumentReferencesFhir(patient, parseDateQuery(req.query));
+    res.json(wrapBundle(resources));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Authenticated Binary endpoint scoped strictly by local patient ID (prevents IDOR across patients!)
+fhirRouter.get('/Binary/:docId', async (req, res, next) => {
+  try {
+    const patient = requirePatientParam(req, res);
+    if (!patient) return;
+    const docId = req.params.docId;
+    if (!/^[A-Za-z0-9_-]{3,40}$/.test(docId)) {
+      return res.status(400).json(operationOutcome('error', 'invalid', 'Invalid document identifier.'));
+    }
+
+    const doc = await getDocumentMetadataForPatient(docId, patient);
+    if (!doc) {
+      return res.status(404).json(operationOutcome('error', 'not-found', `Document ${docId} not found for patient ${patient} in Hospital A.`));
+    }
+
+    const exists = await fileExists(doc.storage_key);
+    if (!exists) {
+      return res.status(404).json(operationOutcome('error', 'not-found', 'Document metadata exists, but the file is missing from Hospital A storage.'));
+    }
+
+    const asResource = req.query.asResource === 'true';
+    if (asResource) {
+      const chunks = [];
+      for await (const chunk of openReadStream(doc.storage_key)) {
+        chunks.push(chunk);
+      }
+      const data = Buffer.concat(chunks);
+      return res.json({
+        resourceType: 'Binary',
+        id: doc.doc_id,
+        contentType: doc.mime_type,
+        securityContext: { reference: `Patient/${doc.local_patient_id}` },
+        data: data.toString('base64'),
+      });
+    }
+
+    const download = req.query.download === '1' || req.query.download === 'true';
+    res.setHeader('Content-Type', doc.mime_type);
+    res.setHeader('Content-Length', String(doc.file_size_bytes));
+    res.setHeader('Content-Disposition', buildContentDisposition(doc.original_filename, download));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Swasthya-Document-Id', doc.doc_id);
+    res.setHeader('X-Swasthya-Document-Title', encodeURIComponent(doc.doc_title));
+    res.setHeader('X-Swasthya-Filename', encodeURIComponent(doc.original_filename));
+    res.setHeader('X-Swasthya-Hospital-Code', config.hospital.code);
+
+    const stream = openReadStream(doc.storage_key);
+    stream.on('error', (err) => {
+      if (!res.headersSent) {
+        res.status(500).json(operationOutcome('error', 'exception', 'Failed to read document stream from Hospital A storage.'));
+      } else {
+        res.destroy(err);
+      }
+    });
+    stream.pipe(res);
   } catch (err) {
     next(err);
   }

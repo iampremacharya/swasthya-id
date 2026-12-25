@@ -11,6 +11,8 @@ test('Swasthya ID protected routes reject unauthenticated access', async () => {
     const endpoints = [
       '/api/auth/me',
       '/api/patients/me/records',
+      '/api/patients/me/link-requests',
+      '/api/patients/me/documents/hospital-a/HA-DOC-901/content',
       '/api/providers/patients/SW-10001',
       '/api/audit-logs',
     ];
@@ -21,6 +23,14 @@ test('Swasthya ID protected routes reject unauthenticated access', async () => {
       assert.equal(body.success, false);
       assert.equal(body.error.code, 'UNAUTHORIZED');
     }
+
+    // Hospital linking integration endpoint must reject missing/invalid API keys
+    const linkRes = await fetch(`http://127.0.0.1:${port}/api/integrations/hospitals/link-requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Hospital-Code': 'hospital-a', 'X-Hospital-Api-Key': 'wrong-key' },
+      body: JSON.stringify({ swasthyaId: 'SW-10001', externalPatientId: 'HA-999' }),
+    });
+    assert.equal(linkRes.status, 401);
   } finally {
     server.close();
   }

@@ -8,6 +8,7 @@ export function PatientDashboard() {
   const { session } = useAuth();
   const [hospitals, setHospitals] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [linkRequests, setLinkRequests] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [error, setError] = useState('');
 
@@ -16,16 +17,19 @@ export function PatientDashboard() {
       api('/api/patients/me/hospitals'),
       api('/api/patients/me/share-requests'),
       api('/api/patients/me/notifications'),
+      api('/api/patients/me/link-requests'),
     ])
-      .then(([h, r, n]) => {
+      .then(([h, r, n, lr]) => {
         setHospitals(h);
         setRequests(r);
         setNotifications(n);
+        setLinkRequests(lr);
       })
       .catch((err) => setError(err.message));
   }, []);
 
   const pending = requests.filter((r) => r.status === 'PENDING_CONSENT' || r.status === 'OTP_VERIFIED');
+  const pendingLinks = linkRequests.filter((r) => r.status === 'PENDING_VERIFICATION');
   const active = requests.filter((r) => r.status === 'AUTHORIZED');
   const connectedCount = hospitals.filter((h) => h.connected).length;
   const profile = session?.profile;
@@ -50,6 +54,17 @@ export function PatientDashboard() {
       </div>
 
       {error && <div className="sw-alert sw-alert-danger">{error}</div>}
+
+      {pendingLinks.length > 0 && (
+        <div className="sw-alert sw-alert-warn" role="alert">
+          <Building2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div style={{ flex: 1 }}>
+            <strong>{pendingLinks.length} pending hospital identity linking request(s).</strong>
+            <div style={{ marginTop: 4 }}>Confirm or reject in Connected Hospitals. Identity linking does NOT automatically grant record-sharing consent.</div>
+          </div>
+          <Link to="/patient/hospitals" className="sw-btn sw-btn-primary sw-btn-sm">Review Link</Link>
+        </div>
+      )}
 
       {pending.length > 0 && (
         <div className="sw-alert sw-alert-warn" role="alert">

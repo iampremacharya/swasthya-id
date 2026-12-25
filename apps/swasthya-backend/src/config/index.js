@@ -38,6 +38,8 @@ export const config = {
   },
   fhir: {
     timeoutMs: Number(process.env.FHIR_REQUEST_TIMEOUT_MS || 5000),
+    documentProxyTimeoutMs: Number(process.env.DOCUMENT_PROXY_TIMEOUT_MS || 15000),
+    documentMaxBytes: Number(process.env.DOCUMENT_MAX_BYTES || 15 * 1024 * 1024),
     hospitals: {
       'hospital-a': {
         code: 'hospital-a',
@@ -45,6 +47,7 @@ export const config = {
         baseUrl: (process.env.HOSPITAL_A_FHIR_BASE_URL || 'http://localhost:4101/fhir').replace(/\/+$/, ''),
         clientId: process.env.HOSPITAL_A_FHIR_CLIENT_ID || 'swasthya-id-platform',
         apiKey: process.env.HOSPITAL_A_FHIR_API_KEY || '',
+        linkApiKey: process.env.HOSPITAL_A_LINK_API_KEY || '',
       },
       'hospital-b': {
         code: 'hospital-b',
@@ -52,6 +55,7 @@ export const config = {
         baseUrl: (process.env.HOSPITAL_B_FHIR_BASE_URL || 'http://localhost:4102/fhir').replace(/\/+$/, ''),
         clientId: process.env.HOSPITAL_B_FHIR_CLIENT_ID || 'swasthya-id-platform',
         apiKey: process.env.HOSPITAL_B_FHIR_API_KEY || '',
+        linkApiKey: process.env.HOSPITAL_B_LINK_API_KEY || '',
       },
     },
   },

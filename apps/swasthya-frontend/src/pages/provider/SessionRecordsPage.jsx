@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Lock, RefreshCw, ShieldAlert } from 'lucide-react';
+import { DocumentViewerModal } from '../../components/DocumentViewerModal.jsx';
 import { RecordList, SourceStatusBanner } from '../../components/RecordList.jsx';
 import { CATEGORY_LABEL, SOURCE_META, api, formatDateTime, statusBadgeClass } from '../../services/api.js';
 
@@ -12,6 +13,7 @@ export function SessionRecordsPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [fetchingRecords, setFetchingRecords] = useState(false);
+  const [viewerDoc, setViewerDoc] = useState(null);
 
   const loadSession = useCallback(async () => {
     try {
@@ -164,11 +166,26 @@ export function SessionRecordsPage() {
                 sourcesStatus={recordsData.sourcesStatus}
                 partialFailure={recordsData.partialFailure}
                 warnings={recordsData.warnings}
+                onRetry={fetchRecords}
               />
-              <RecordList records={recordsData.records} />
+              <RecordList
+                records={recordsData.records}
+                documentUrlBuilder={(rec) =>
+                  `/api/share-sessions/${encodeURIComponent(id)}/documents/${encodeURIComponent(rec.sourceHospital.code)}/${encodeURIComponent(rec.document.docId)}/content`
+                }
+                onOpenDocument={(rec, url) => setViewerDoc({ record: rec, url })}
+              />
             </>
           )}
         </div>
+      )}
+
+      {viewerDoc && (
+        <DocumentViewerModal
+          record={viewerDoc.record}
+          documentUrl={viewerDoc.url}
+          onClose={() => setViewerDoc(null)}
+        />
       )}
     </div>
   );

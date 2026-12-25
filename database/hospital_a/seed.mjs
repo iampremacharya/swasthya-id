@@ -2,6 +2,15 @@
 // Organization: Dhading Valley General Hospital
 // ALL DATA IS SYNTHETIC / DEMO ONLY.
 
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildSyntheticDiagnosticPng, buildSyntheticPdf, buildSyntheticXrayPng } from '../scripts/sample-doc-assets.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const HA_STORAGE_DIR = path.resolve(__dirname, '../../apps/hospital-a-backend/storage/uploads');
+
 export async function seedHospitalA(client, { hashPassword }) {
   const staffPass = process.env.HOSPITAL_A_STAFF_PASSWORD || 'HospitalADemo!2026';
   const passHash = hashPassword(staffPass);
@@ -137,6 +146,186 @@ export async function seedHospitalA(client, { hashPassword }) {
          instructions = EXCLUDED.instructions,
          rx_status = EXCLUDED.rx_status`,
       rx
+    );
+  }
+
+  // Mark known seeded demo Swasthya ID mappings on Hospital A patient_master (idempotent)
+  const demoLinks = [
+    ['HA-204', 'SW-10001'],
+    ['HA-209', 'SW-10002'],
+    ['HA-215', 'SW-10004'],
+  ];
+  for (const [localId, swId] of demoLinks) {
+    await client.query(
+      `UPDATE patient_master
+       SET linked_swasthya_id = $2,
+           swasthya_link_status = 'VERIFIED',
+           linked_at = COALESCE(linked_at, NOW())
+       WHERE local_patient_id = $1 AND swasthya_link_status = 'UNLINKED'`,
+      [localId, swId]
+    );
+  }
+
+  // Seed synthetic sample medical documents into Hospital A's local storage directory (NOT inside PostgreSQL!)
+  fs.mkdirSync(HA_STORAGE_DIR, { recursive: true });
+  const sampleDocs = [
+    {
+      docId: 'HA-DOC-901',
+      localPatientId: 'HA-204',
+      visitId: 'HA-V-1002',
+      title: 'Synthetic CBC & Dengue Panel Report (PDF)',
+      category: 'BLOOD_TEST',
+      description: 'Sample synthetic blood test report generated for interoperability demonstration.',
+      filename: 'synthetic-blood-test-ha204.pdf',
+      storageKey: '11111111-1111-4111-8111-111111111901.pdf',
+      mimeType: 'application/pdf',
+      uploadedBy: 'Anju Karki',
+      uploadedAt: '2026-11-04T15:50:00Z',
+      buffer: buildSyntheticPdf({
+        hospitalName: 'Dhading Valley General Hospital',
+        hospitalCity: 'Dhading Besi, Nepal',
+        docType: 'Pathology Lab Report',
+        title: 'Complete Blood Count & Dengue Panel',
+        patientLabel: 'Aarav Shrestha (Synthetic)',
+        patientId: 'HA-204',
+        encounterId: 'HA-V-1002',
+        dateStr: '2026-11-04',
+        author: 'Anju Karki (Lab Tech)',
+        rows: [
+          ['Hemoglobin', '13.4 g/dL', 'Ref: 13.0 - 17.5 (NORMAL)'],
+          ['Platelet Count', '112.0 10^3/uL', 'Ref: 150 - 400 (LOW)'],
+          ['Dengue NS1 Antigen', 'Reactive', 'Ref: Non-reactive (ABNORMAL)'],
+        ],
+        notes: [
+          'Synthetic demonstration blood test associated with Emergency encounter HA-V-1002.',
+          'Stored locally by Hospital A backend storage; retrieved on demand via FHIR DocumentReference and Binary.',
+        ],
+      }),
+    },
+    {
+      docId: 'HA-DOC-902',
+      localPatientId: 'HA-204',
+      visitId: 'HA-V-1001',
+      title: 'Synthetic General Medicine Consultation Summary (PDF)',
+      category: 'CONSULTATION_REPORT',
+      description: 'Sample outpatient consultation summary for blood pressure evaluation.',
+      filename: 'synthetic-consultation-ha204.pdf',
+      storageKey: '11111111-1111-4111-8111-111111111902.pdf',
+      mimeType: 'application/pdf',
+      uploadedBy: 'Dr. Ramesh Bhattarai',
+      uploadedAt: '2026-08-12T10:30:00Z',
+      buffer: buildSyntheticPdf({
+        hospitalName: 'Dhading Valley General Hospital',
+        hospitalCity: 'Dhading Besi, Nepal',
+        docType: 'Consultation Summary',
+        title: 'General Medicine OPD Consultation Report',
+        patientLabel: 'Aarav Shrestha (Synthetic)',
+        patientId: 'HA-204',
+        encounterId: 'HA-V-1001',
+        dateStr: '2026-08-12',
+        author: 'Dr. Ramesh Bhattarai',
+        rows: [
+          ['Visit Type', 'OPD — General Medicine', 'Completed'],
+          ['Primary Diagnosis', 'Essential Hypertension Stage 1', 'Active (SYN-HA-HTN1)'],
+          ['Follow-up Plan', 'Home BP log & 4-week review', 'Scheduled'],
+        ],
+        notes: [
+          'Patient presented with mildly elevated blood pressure readings on routine screening.',
+          'Lifestyle modification counseling provided. This PDF is synthetic demo data only.',
+        ],
+      }),
+    },
+    {
+      docId: 'HA-DOC-903',
+      localPatientId: 'HA-204',
+      visitId: 'HA-V-1001',
+      title: 'Synthetic Outpatient Prescription (PDF)',
+      category: 'PRESCRIPTION',
+      description: 'Sample outpatient prescription sheet for synthetic demo patient HA-204.',
+      filename: 'synthetic-prescription-ha204.pdf',
+      storageKey: '11111111-1111-4111-8111-111111111903.pdf',
+      mimeType: 'application/pdf',
+      uploadedBy: 'Dr. Ramesh Bhattarai',
+      uploadedAt: '2026-08-12T10:40:00Z',
+      buffer: buildSyntheticPdf({
+        hospitalName: 'Dhading Valley General Hospital',
+        hospitalCity: 'Dhading Besi, Nepal',
+        docType: 'Prescription Sheet',
+        title: 'Outpatient Medication Prescription',
+        patientLabel: 'Aarav Shrestha (Synthetic)',
+        patientId: 'HA-204',
+        encounterId: 'HA-V-1001',
+        dateStr: '2026-08-12',
+        author: 'Dr. Ramesh Bhattarai',
+        rows: [
+          ['Amlodipine 5 mg Tablet', '1 tab orally once daily', '90 days (Active)'],
+        ],
+        notes: [
+          'Take in the morning with water. Record seated blood pressure twice weekly.',
+          'SYNTHETIC DEMO PRESCRIPTION — not for real dispensing or clinical use.',
+        ],
+      }),
+    },
+    {
+      docId: 'HA-DOC-904',
+      localPatientId: 'HA-204',
+      visitId: 'HA-V-1002',
+      title: 'Synthetic Chest X-Ray PA View (PNG Illustration)',
+      category: 'XRAY_IMAGE',
+      description: 'Stylized synthetic chest X-ray illustration labelled for MVP document viewer demonstration.',
+      filename: 'synthetic-chest-xray-ha204.png',
+      storageKey: '11111111-1111-4111-8111-111111111904.png',
+      mimeType: 'image/png',
+      uploadedBy: 'Dr. Suman Paudel',
+      uploadedAt: '2026-11-04T16:30:00Z',
+      buffer: buildSyntheticXrayPng({ patientId: 'HA-204' }),
+    },
+    {
+      docId: 'HA-DOC-905',
+      localPatientId: 'HA-215',
+      visitId: 'HA-V-1004',
+      title: 'Synthetic Spirometry Flow-Volume Curve (PNG)',
+      category: 'DIAGNOSTIC_IMAGE',
+      description: 'Stylized synthetic diagnostic plot associated with pulmonology visit HA-V-1004.',
+      filename: 'synthetic-spirometry-ha215.png',
+      storageKey: '11111111-1111-4111-8111-111111111905.png',
+      mimeType: 'image/png',
+      uploadedBy: 'Dr. Suman Paudel',
+      uploadedAt: '2026-09-25T13:45:00Z',
+      buffer: buildSyntheticDiagnosticPng({ patientId: 'HA-215', mode: 'SPIRO' }),
+    },
+  ];
+
+  for (const doc of sampleDocs) {
+    const filePath = path.join(HA_STORAGE_DIR, doc.storageKey);
+    fs.writeFileSync(filePath, doc.buffer);
+    const checksum = crypto.createHash('sha256').update(doc.buffer).digest('hex');
+    await client.query(
+      `INSERT INTO medical_documents (
+        doc_id, local_patient_id, visit_id, doc_title, doc_category, description,
+        original_filename, storage_key, storage_backend, mime_type, file_size_bytes,
+        sha256_checksum, uploaded_by, uploaded_at, status, is_synthetic
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'local_fs',$9,$10,$11,$12,$13,'current',TRUE)
+      ON CONFLICT (doc_id) DO UPDATE SET
+        doc_title = EXCLUDED.doc_title,
+        description = EXCLUDED.description,
+        file_size_bytes = EXCLUDED.file_size_bytes,
+        sha256_checksum = EXCLUDED.sha256_checksum`,
+      [
+        doc.docId,
+        doc.localPatientId,
+        doc.visitId,
+        doc.title,
+        doc.category,
+        doc.description,
+        doc.filename,
+        doc.storageKey,
+        doc.mimeType,
+        doc.buffer.length,
+        checksum,
+        doc.uploadedBy,
+        doc.uploadedAt,
+      ]
     );
   }
 }

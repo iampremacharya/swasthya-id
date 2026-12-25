@@ -11,12 +11,24 @@ import { patientRouter } from './modules/patients/patientRoutes.js';
 import { providerRouter } from './modules/providers/providerRoutes.js';
 import { sharingRouter } from './modules/sharing/sharingRoutes.js';
 import { auditRouter } from './modules/audit/auditRoutes.js';
+import { hospitalLinkRouter } from './modules/linking/hospitalLinkRoutes.js';
 
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'same-site' },
+      contentSecurityPolicy: {
+        directives: {
+          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'frame-ancestors': ["'self'"],
+          'object-src': ["'self'"],
+        },
+      },
+    })
+  );
   app.use(
     cors({
       origin(origin, cb) {
@@ -67,6 +79,7 @@ export function createApp() {
   app.use('/api/providers', providerRouter);
   app.use('/api/share-sessions', sharingRouter);
   app.use('/api/audit-logs', auditRouter);
+  app.use('/api/integrations/hospitals', hospitalLinkRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -5,6 +5,8 @@ import dotenv from 'dotenv';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
+const appRoot = path.resolve(__dirname, '..');
+
 export const config = {
   env: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 4102),
@@ -26,5 +28,15 @@ export const config = {
   fhir: {
     allowedClientId: process.env.FHIR_ALLOWED_CLIENT_ID || 'swasthya-id-platform',
     apiKey: process.env.FHIR_API_KEY || '',
+  },
+  central: {
+    baseUrl: (process.env.CENTRAL_SWASTHYA_BASE_URL || 'http://localhost:4000').replace(/\/+$/, ''),
+    linkApiKey: process.env.CENTRAL_LINK_API_KEY || '',
+    timeoutMs: Number(process.env.CENTRAL_REQUEST_TIMEOUT_MS || 5000),
+  },
+  storage: {
+    driver: process.env.STORAGE_DRIVER || 'local_fs',
+    dir: path.resolve(appRoot, process.env.STORAGE_DIR || './storage/uploads'),
+    maxUploadBytes: Number(process.env.MAX_UPLOAD_BYTES || 10 * 1024 * 1024),
   },
 };

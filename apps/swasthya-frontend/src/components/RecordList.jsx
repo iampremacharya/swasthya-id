@@ -1,8 +1,8 @@
 import React from 'react';
-import { Building2, Calendar, FileText, ShieldAlert } from 'lucide-react';
+import { Building2, Calendar, Download, Eye, FileText, Image as ImageIcon, ShieldAlert } from 'lucide-react';
 import { CATEGORY_LABEL, SOURCE_META, formatDate } from '../services/api.js';
 
-export function RecordList({ records, onSelect }) {
+export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocument }) {
   if (!records || records.length === 0) {
     return (
       <div className="sw-card sw-empty">
@@ -20,6 +20,10 @@ export function RecordList({ records, onSelect }) {
           short: rec.sourceHospital?.code || 'Source',
           badgeClass: 'sw-badge-neutral',
         };
+        const isDoc = rec.resourceType === 'DocumentReference' && rec.document?.docId;
+        const docUrl = isDoc && documentUrlBuilder ? documentUrlBuilder(rec) : null;
+        const isImage = rec.document?.mimeType?.startsWith('image/');
+
         return (
           <div
             key={rec.id}
@@ -35,6 +39,11 @@ export function RecordList({ records, onSelect }) {
                   </span>
                   <span className="sw-badge sw-badge-neutral">{CATEGORY_LABEL[rec.category] || rec.category}</span>
                   <span className="sw-badge sw-badge-neutral">{rec.resourceType}</span>
+                  {isDoc && (
+                    <span className="sw-badge sw-badge-plum">
+                      {isImage ? <ImageIcon size={11} /> : <FileText size={11} />} {rec.document.docCategory}
+                    </span>
+                  )}
                 </div>
                 <div style={{ fontSize: 15.5, fontWeight: 700, color: '#24132f' }}>{rec.display}</div>
                 {rec.summary && <div style={{ fontSize: 13, color: '#625b6b', marginTop: 4 }}>{rec.summary}</div>}
@@ -43,6 +52,7 @@ export function RecordList({ records, onSelect }) {
                     <Calendar size={12} /> {formatDate(rec.effectiveDate)}
                   </span>
                   <span>Local ID: <code>{rec.sourceRecordId}</code></span>
+                  {rec.document?.encounterRef && <span>Encounter: <code>{rec.document.encounterRef}</code></span>}
                   {rec.performer && <span>By: {rec.performer}</span>}
                 </div>
               </div>
@@ -62,6 +72,23 @@ export function RecordList({ records, onSelect }) {
                     {rec.interpretation}
                   </span>
                 )}
+                {isDoc && docUrl && (
+                  <div className="sw-row" style={{ justifyContent: 'flex-end', marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="sw-btn sw-btn-primary sw-btn-sm"
+                      onClick={() => (onOpenDocument ? onOpenDocument(rec, docUrl) : window.open(docUrl, '_blank'))}
+                    >
+                      <Eye size={13} /> Open {isImage ? 'Image' : 'PDF'}
+                    </button>
+                    <a
+                      className="sw-btn sw-btn-ghost sw-btn-sm"
+                      href={`${docUrl}${docUrl.includes('?') ? '&' : '?'}download=1`}
+                    >
+                      <Download size={13} />
+                    </a>
+                  </div>
+                )}
                 <div className="sw-muted" style={{ marginTop: 6, fontSize: 11 }}>{rec.sourceSystem}</div>
               </div>
             </div>
@@ -72,21 +99,26 @@ export function RecordList({ records, onSelect }) {
   );
 }
 
-export function SourceStatusBanner({ sourcesStatus, partialFailure, warnings }) {
+export function SourceStatusBanner({ sourcesStatus, partialFailure, warnings, onRetry }) {
   if (!sourcesStatus || sourcesStatus.length === 0) return null;
   return (
     <div className="sw-stack" style={{ gap: 10, marginBottom: 16 }}>
       {partialFailure && (
         <div className="sw-alert sw-alert-warn" role="alert">
           <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-          <div>
-            <strong>Partial source availability.</strong> Some approved record sources could not be reached. Records shown below are only from available sources.
+          <div style={{ flex: 1 }}>
+            <strong>Hospital source unavailable.</strong> Some linked record sources could not be reached right now. Existing identity links and consents remain intact, and no fake fallback records are shown.
             {warnings?.length > 0 && (
               <ul style={{ margin: '6px 0 0 18px', padding: 0 }}>
                 {warnings.map((w, idx) => <li key={idx}>{w}</li>)}
               </ul>
             )}
           </div>
+          {onRetry && (
+            <button type="button" className="sw-btn sw-btn-ghost sw-btn-sm" onClick={onRetry}>
+              Retry
+            </button>
+          )}
         </div>
       )}
       <div className="sw-row">

@@ -309,3 +309,67 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 10px;
 }
+
+.ha-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 37, 58, 0.58);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 60;
+}
+
+.ha-modal {
+  width: 100%;
+  max-width: 720px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--ha-surface);
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+}
+
+.ha-modal-wide {
+  max-width: 920px;
+}
+
+.ha-link-box {
+  padding: 10px 16px;
+  background: #f4f8fc;
+  border-bottom: 1px solid var(--ha-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ha-search-wrap {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ha-border);
+  background: #fbfcfe;
+}
+
+.ha-search-wrap input {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--ha-border);
+  border-radius: 5px;
+  font: inherit;
+}
+
+.ha-badge-muted {
+  background: #eef2f6;
+  color: #4b5563;
+}
+
+.ha-doc-preview {
+  width: 100%;
+  min-height: 460px;
+  border: 1px solid var(--ha-border);
+  border-radius: 6px;
+  background: #f7f9fc;
+}

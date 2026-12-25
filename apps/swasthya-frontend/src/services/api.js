@@ -39,6 +39,7 @@ export const CATEGORY_OPTIONS = [
   { code: 'LAB_REPORT', label: 'Lab Reports & Vitals', fhir: 'Observation' },
   { code: 'DIAGNOSTIC_REPORT', label: 'Diagnostic & Imaging Reports', fhir: 'DiagnosticReport' },
   { code: 'PRESCRIPTION', label: 'Prescriptions & Medications', fhir: 'MedicationRequest' },
+  { code: 'DOCUMENT', label: 'Uploaded Documents & Images', fhir: 'DocumentReference' },
 ];
 
 export const CATEGORY_LABEL = Object.fromEntries(CATEGORY_OPTIONS.map((c) => [c.code, c.label]));

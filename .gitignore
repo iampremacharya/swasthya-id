@@ -37,3 +37,8 @@ tmp/
 *.pem
 *.key
 *.crt
+
+# Persistent hospital document storage (uploaded medical files & binaries)
+storage/
+apps/*/storage/
+uploads/

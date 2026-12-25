@@ -15,6 +15,7 @@ import {
   verifyOtpForSession,
 } from '../../services/otpService.js';
 import { aggregatePatientRecords } from '../../services/recordAggregator.js';
+import { fetchAndStreamHospitalBinary } from '../../services/hospitalFhirClient.js';
 import {
   INITIATION_TYPE,
   SESSION_STATUS,
@@ -1017,6 +1018,90 @@ sharingRouter.get('/:id/records', requireAuth, requireRole('PROVIDER'), async (r
       },
       approvedScope: authz.approvedScope,
       ...aggregated,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ============================================================================
+// SHARED AUTHORIZED DOCUMENT BINARY PROXY (PROVIDER ONLY)
+// Requires active session + approved source + approved DOCUMENT category!
+// ============================================================================
+sharingRouter.get('/:id/documents/:hospitalCode/:docId/content', requireAuth, requireRole('PROVIDER'), async (req, res, next) => {
+  try {
+    const hospitalCode = String(req.params.hospitalCode || '').trim().toLowerCase();
+    const docId = String(req.params.docId || '').trim();
+    const download = req.query.download === '1' || req.query.download === 'true';
+
+    if (!['hospital-a', 'hospital-b'].includes(hospitalCode)) {
+      throw new AppError(400, 'INVALID_HOSPITAL', 'Unsupported hospital source.');
+    }
+
+    const authz = await assertProviderAuthorizedForRecords({
+      sessionId: req.params.id,
+      auth: req.auth,
+      requestedSourceFilter: [hospitalCode],
+      requestedCategoryFilter: ['DOCUMENT'],
+    });
+
+    const mappingRes = await pool.query(
+      `SELECT h.id AS hospital_id, m.external_patient_id
+       FROM patient_hospital_mappings m
+       JOIN hospitals h ON h.id = m.hospital_id
+       WHERE m.patient_id = $1 AND h.code = $2 AND m.mapping_status = 'VERIFIED' AND h.status = 'ACTIVE'`,
+      [authz.session.patient_id, hospitalCode]
+    );
+    if (mappingRes.rowCount === 0) {
+      throw new AppError(404, 'NO_MAPPING', 'No verified hospital mapping for this patient.');
+    }
+
+    const mapping = mappingRes.rows[0];
+    const result = await fetchAndStreamHospitalBinary({
+      hospitalCode,
+      externalPatientId: mapping.external_patient_id,
+      docId,
+      download,
+      correlationId: `session-${req.params.id}-${docId}`,
+      res,
+    });
+
+    if (!result.ok) {
+      await recordAudit({
+        actorUserId: req.auth.userId,
+        actorRole: req.auth.role,
+        patientId: authz.session.patient_id,
+        providerId: req.auth.providerId,
+        hospitalId: req.auth.hospitalId,
+        sessionId: authz.session.id,
+        sourceCode: hospitalCode,
+        resourceCategories: ['DOCUMENT'],
+        action: result.status === 503 ? 'DOCUMENT_SOURCE_UNAVAILABLE' : 'DOCUMENT_ACCESS_DENIED',
+        decision: 'DENIED',
+        reasonCode: result.code,
+        metadata: { docId },
+      });
+      if (!result.aborted && !res.headersSent) {
+        return res.status(result.status).json({
+          success: false,
+          error: { code: result.code, message: result.message },
+        });
+      }
+      return;
+    }
+
+    await recordAudit({
+      actorUserId: req.auth.userId,
+      actorRole: req.auth.role,
+      patientId: authz.session.patient_id,
+      providerId: req.auth.providerId,
+      hospitalId: req.auth.hospitalId,
+      sessionId: authz.session.id,
+      sourceCode: hospitalCode,
+      resourceCategories: ['DOCUMENT'],
+      action: download ? 'DOCUMENT_DOWNLOADED' : 'DOCUMENT_VIEWED',
+      decision: 'ALLOWED',
+      metadata: { docId, contentType: result.contentType, bytes: result.bytes },
     });
   } catch (err) {
     next(err);

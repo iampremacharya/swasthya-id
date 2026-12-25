@@ -11,6 +11,7 @@ const ALL_CATEGORIES = new Set([
   'LAB_REPORT',
   'DIAGNOSTIC_REPORT',
   'PRESCRIPTION',
+  'DOCUMENT',
 ]);
 
 function sourceMeta(localRecordId, category) {
@@ -240,6 +241,77 @@ export async function getMedicationRequestsFhir(localPatientId, { dateFrom, date
   }));
 }
 
+export async function getDocumentReferencesFhir(localPatientId, { dateFrom, dateTo } = {}, db = pool) {
+  const { from, to } = mapDateBounds(dateFrom, dateTo);
+  const res = await db.query(
+    `SELECT doc_id, local_patient_id, visit_id, doc_title, doc_category, description,
+            original_filename, mime_type, file_size_bytes, sha256_checksum, uploaded_by, uploaded_at, status, is_synthetic
+     FROM medical_documents
+     WHERE local_patient_id = $1
+       AND ($2::timestamptz IS NULL OR uploaded_at >= $2::timestamptz)
+       AND ($3::timestamptz IS NULL OR uploaded_at <= $3::timestamptz)
+     ORDER BY uploaded_at DESC`,
+    [localPatientId, from, to]
+  );
+
+  return res.rows.map((d) => ({
+    resourceType: 'DocumentReference',
+    id: d.doc_id,
+    meta: sourceMeta(d.doc_id, 'DOCUMENT'),
+    status: d.status || 'current',
+    docStatus: 'final',
+    type: {
+      coding: [{ system: 'urn:swasthya:synthetic:doc-category', code: d.doc_category, display: d.doc_category }],
+      text: d.doc_title,
+    },
+    category: [
+      {
+        coding: [{ system: 'urn:swasthya:synthetic:doc-category', code: d.doc_category, display: d.doc_category }],
+        text: d.doc_category,
+      },
+    ],
+    subject: { reference: `Patient/${d.local_patient_id}` },
+    date: new Date(d.uploaded_at).toISOString(),
+    author: [{ display: d.uploaded_by }],
+    description: d.description || d.doc_title,
+    content: [
+      {
+        attachment: {
+          contentType: d.mime_type,
+          title: d.doc_title,
+          size: Number(d.file_size_bytes),
+          hash: d.sha256_checksum,
+          url: `Binary/${d.doc_id}`,
+          creation: new Date(d.uploaded_at).toISOString(),
+        },
+      },
+    ],
+    context: d.visit_id
+      ? {
+          encounter: [{ reference: `Encounter/${d.visit_id}` }],
+        }
+      : undefined,
+    extension: [
+      { url: 'urn:swasthya:original-filename', valueString: d.original_filename },
+      { url: 'urn:swasthya:sha256', valueString: d.sha256_checksum },
+      { url: 'urn:swasthya:synthetic-document', valueBoolean: Boolean(d.is_synthetic) },
+    ],
+  }));
+}
+
+export async function getDocumentMetadataForPatient(docId, localPatientId, db = pool) {
+  const res = await db.query(
+    `SELECT doc_id, local_patient_id, visit_id, doc_title, doc_category, description,
+            original_filename, storage_key, storage_backend, mime_type, file_size_bytes,
+            sha256_checksum, uploaded_by, uploaded_at, status, is_synthetic
+     FROM medical_documents
+     WHERE doc_id = $1 AND local_patient_id = $2`,
+    [docId, localPatientId]
+  );
+  if (res.rowCount === 0) return null;
+  return res.rows[0];
+}
+
 export async function getRecordsBundle(localPatientId, { categories, dateFrom, dateTo } = {}, db = pool) {
   const patient = await getPatientFhir(localPatientId, db);
   if (!patient) return null;
@@ -265,6 +337,9 @@ export async function getRecordsBundle(localPatientId, { categories, dateFrom, d
   }
   if (requested.includes('PRESCRIPTION')) {
     tasks.push(getMedicationRequestsFhir(localPatientId, { dateFrom, dateTo }, db));
+  }
+  if (requested.includes('DOCUMENT')) {
+    tasks.push(getDocumentReferencesFhir(localPatientId, { dateFrom, dateTo }, db));
   }
 
   const results = await Promise.all(tasks);

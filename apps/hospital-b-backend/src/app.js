@@ -12,7 +12,18 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'same-site' },
+      contentSecurityPolicy: {
+        directives: {
+          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'frame-ancestors': ["'self'"],
+          'object-src': ["'self'"],
+        },
+      },
+    })
+  );
   app.use(
     cors({
       origin(origin, cb) {
@@ -70,10 +81,16 @@ export function createApp() {
   });
 
   app.use((err, _req, res, _next) => {
-    console.error('[Hospital B Error]', err.message);
-    res.status(500).json({
+    const status = Number.isInteger(err?.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+    if (status >= 500) {
+      console.error('[Hospital B Error]', err.message);
+    }
+    res.status(status).json({
       success: false,
-      error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred in Hospital B backend.' },
+      error: {
+        code: err?.code || 'INTERNAL_ERROR',
+        message: status < 500 ? err.message : 'An unexpected error occurred in Hospital B backend.',
+      },
     });
   });
 

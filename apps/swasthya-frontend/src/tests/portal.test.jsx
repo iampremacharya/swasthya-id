@@ -53,7 +53,39 @@ describe('Swasthya ID UI components', () => {
         warnings={['Kathmandu Metro Care Hospital FHIR adapter is currently unreachable.']}
       />
     );
-    expect(screen.getByRole('alert')).toHaveTextContent(/Partial source availability/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Hospital source unavailable/i);
     expect(screen.getByText(/Hospital B: UNAVAILABLE/i)).toBeInTheDocument();
+  });
+
+  it('renders DocumentReference records with originating hospital and Open PDF action', () => {
+    render(
+      <RecordList
+        records={[
+          {
+            id: 'hospital-a:DocumentReference:HA-DOC-901',
+            sourceRecordId: 'HA-DOC-901',
+            resourceType: 'DocumentReference',
+            category: 'DOCUMENT',
+            display: 'Synthetic CBC Report (PDF)',
+            effectiveDate: '2026-11-04T15:50:00Z',
+            value: 'PDF',
+            unit: '3.1 KB',
+            sourceHospital: { code: 'hospital-a', name: 'Dhading Valley General Hospital' },
+            sourceSystem: 'FHIR_R4_HTTP_ADAPTER',
+            document: {
+              docId: 'HA-DOC-901',
+              docCategory: 'BLOOD_TEST',
+              mimeType: 'application/pdf',
+              encounterRef: 'HA-V-1002',
+              isSynthetic: true,
+            },
+          },
+        ]}
+        documentUrlBuilder={(r) => `/api/patients/me/documents/${r.sourceHospital.code}/${r.document.docId}/content`}
+      />
+    );
+    expect(screen.getByText('Synthetic CBC Report (PDF)')).toBeInTheDocument();
+    expect(screen.getByText('Open PDF')).toBeInTheDocument();
+    expect(screen.getByText('HA-V-1002')).toBeInTheDocument();
   });
 });

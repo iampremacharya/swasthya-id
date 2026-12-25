@@ -6,6 +6,7 @@ const RESOURCE_TYPE_TO_CATEGORY = {
   Observation: 'LAB_REPORT',
   DiagnosticReport: 'DIAGNOSTIC_REPORT',
   MedicationRequest: 'PRESCRIPTION',
+  DocumentReference: 'DOCUMENT',
 };
 
 function findTag(meta, system) {
@@ -29,6 +30,7 @@ export function normalizeFhirResource(resource, { hospitalCode, hospitalName, sw
   let performer = null;
   let interpretation = null;
   let referenceRange = null;
+  let documentMeta = null;
 
   switch (resource.resourceType) {
     case 'Encounter':
@@ -92,6 +94,35 @@ export function normalizeFhirResource(resource, { hospitalCode, hospitalName, sw
       performer = resource.requester?.display || null;
       break;
 
+    case 'DocumentReference': {
+      const attachment = resource.content?.[0]?.attachment || {};
+      const docCategory = resource.category?.[0]?.coding?.[0]?.code || resource.category?.[0]?.text || 'OTHER';
+      const encounterRef = resource.context?.encounter?.[0]?.reference?.replace(/^Encounter\//, '') || null;
+      const originalFilename = resource.extension?.find((e) => e.url === 'urn:swasthya:original-filename')?.valueString || attachment.title || resource.id;
+      const sha256 = resource.extension?.find((e) => e.url === 'urn:swasthya:sha256')?.valueString || attachment.hash || null;
+      const isSyntheticDoc = resource.extension?.find((e) => e.url === 'urn:swasthya:synthetic-document')?.valueBoolean ?? true;
+      const binaryUrl = String(attachment.url || '');
+      const binaryDocId = binaryUrl.startsWith('Binary/') ? binaryUrl.slice('Binary/'.length) : sourceRecordId;
+      code = docCategory;
+      display = resource.type?.text || attachment.title || 'Medical Document';
+      effectiveDate = resource.date || attachment.creation || null;
+      value = attachment.contentType ? attachment.contentType.split('/')[1]?.toUpperCase() || attachment.contentType : 'FILE';
+      unit = attachment.size ? `${(attachment.size / 1024).toFixed(1)} KB` : null;
+      summary = resource.description || null;
+      performer = resource.author?.[0]?.display || null;
+      documentMeta = {
+        docId: binaryDocId,
+        docCategory,
+        mimeType: attachment.contentType || 'application/octet-stream',
+        sizeBytes: Number(attachment.size || 0),
+        originalFilename,
+        encounterRef,
+        sha256,
+        isSynthetic: Boolean(isSyntheticDoc),
+      };
+      break;
+    }
+
     default:
       break;
   }
@@ -112,6 +143,7 @@ export function normalizeFhirResource(resource, { hospitalCode, hospitalName, sw
     referenceRange,
     summary,
     performer,
+    document: documentMeta,
     sourceHospital: {
       code: hospitalCode,
       name: hospitalName || SOURCE_LABELS[hospitalCode] || hospitalCode,

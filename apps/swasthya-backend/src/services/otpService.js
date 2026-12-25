@@ -55,6 +55,29 @@ export function clearDemoOtp(sessionId) {
   demoOtpCache.delete(sessionId);
 }
 
+// Generic non-production cache helpers for simulated hospital-linking OTPs
+export function setScopedDemoOtp(cacheKey, otpCode, expiresAtMs) {
+  if (!config.otp.exposeDemoOtp) return;
+  purgeExpiredDemoOtps();
+  demoOtpCache.set(cacheKey, { code: otpCode, expiresAtMs });
+}
+
+export function getScopedDemoOtp(cacheKey) {
+  if (!config.otp.exposeDemoOtp) return null;
+  purgeExpiredDemoOtps();
+  const entry = demoOtpCache.get(cacheKey);
+  if (!entry || entry.expiresAtMs <= Date.now()) return null;
+  return {
+    code: entry.code,
+    expiresAt: new Date(entry.expiresAtMs).toISOString(),
+    demoNotice: 'SIMULATED DEMO VERIFICATION OTP — no real SMS sent; hidden in production mode.',
+  };
+}
+
+export function clearScopedDemoOtp(cacheKey) {
+  demoOtpCache.delete(cacheKey);
+}
+
 export async function issueOtpForSession({ sessionId, patientPhone, enforceCooldown = false }, db = pool) {
   if (enforceCooldown) {
     const latest = await db.query(

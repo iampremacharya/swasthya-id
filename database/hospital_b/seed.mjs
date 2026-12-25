@@ -2,6 +2,15 @@
 // Organization: Kathmandu Metro Care Hospital
 // ALL DATA IS SYNTHETIC / DEMO ONLY.
 
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildSyntheticDiagnosticPng, buildSyntheticPdf } from '../scripts/sample-doc-assets.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const HB_STORAGE_DIR = path.resolve(__dirname, '../../apps/hospital-b-backend/storage/uploads');
+
 export async function seedHospitalB(client, { hashPassword }) {
   const staffPass = process.env.HOSPITAL_B_STAFF_PASSWORD || 'HospitalBDemo!2026';
   const passHash = hashPassword(staffPass);
@@ -134,6 +143,170 @@ export async function seedHospitalB(client, { hashPassword }) {
          sig_text = EXCLUDED.sig_text,
          order_state = EXCLUDED.order_state`,
       m
+    );
+  }
+
+  // Mark known seeded demo Swasthya ID links on Hospital B person_registry (idempotent)
+  const demoLinks = [
+    ['HB-871', 'SW-10001'],
+    ['HB-904', 'SW-10003'],
+    ['HB-918', 'SW-10004'],
+  ];
+  for (const [personCode, swRef] of demoLinks) {
+    await client.query(
+      `UPDATE person_registry
+       SET swasthya_link_ref = $2,
+           identity_link_state = 'VERIFIED',
+           identity_linked_ts = COALESCE(identity_linked_ts, NOW())
+       WHERE person_code = $1 AND identity_link_state = 'UNLINKED'`,
+      [personCode, swRef]
+    );
+  }
+
+  // Seed synthetic sample medical documents into Hospital B's local storage directory (NOT inside PostgreSQL!)
+  fs.mkdirSync(HB_STORAGE_DIR, { recursive: true });
+  const sampleDocs = [
+    {
+      ref: 'HB-DOC-951',
+      personCode: 'HB-871',
+      encounterRef: 'HB-E-5002',
+      title: 'Synthetic Recovery Lab & CRP Report (PDF)',
+      category: 'BLOOD_TEST',
+      description: 'Sample synthetic blood test report stored exclusively in Hospital B.',
+      filename: 'synthetic-crp-lab-hb871.pdf',
+      objectKey: '22222222-2222-4222-8222-222222222951.pdf',
+      contentType: 'application/pdf',
+      authoredBy: 'KMCH Central Lab',
+      createdTs: '2026-12-22T12:00:00Z',
+      buffer: buildSyntheticPdf({
+        hospitalName: 'Kathmandu Metro Care Hospital',
+        hospitalCity: 'Kathmandu, Nepal',
+        docType: 'Biochemistry & Hematology Report',
+        title: 'Follow-up Recovery Panel & CRP Report',
+        patientLabel: 'Aarav Shrestha (Synthetic)',
+        patientId: 'HB-871',
+        encounterId: 'HB-E-5002',
+        dateStr: '2026-12-22',
+        author: 'KMCH Central Lab',
+        rows: [
+          ['C-Reactive Protein (CRP)', '6.4 mg/L', 'Ref: 0.0 - 5.0 (HIGH)'],
+          ['HbA1c', '5.5 %', 'Ref: 4.0 - 5.6 (NORMAL)'],
+          ['Platelet Count (Prior Visit)', '218 10^3/uL', 'Ref: 150 - 400 (NORMAL)'],
+        ],
+        notes: [
+          'Synthetic follow-up laboratory report originating at Kathmandu Metro Care Hospital (Hospital B).',
+          'Stored locally by Hospital B backend storage and retrieved securely on demand via FHIR Binary.',
+        ],
+      }),
+    },
+    {
+      ref: 'HB-DOC-952',
+      personCode: 'HB-871',
+      encounterRef: 'HB-E-5001',
+      title: 'Synthetic 12-Lead ECG Tracing (PNG Illustration)',
+      category: 'DIAGNOSTIC_IMAGE',
+      description: 'Stylized synthetic ECG tracing image for cross-hospital viewer testing.',
+      filename: 'synthetic-ecg-hb871.png',
+      objectKey: '22222222-2222-4222-8222-222222222952.png',
+      contentType: 'image/png',
+      authoredBy: 'Dr. Nabin Thapa',
+      createdTs: '2026-12-20T10:05:00Z',
+      buffer: buildSyntheticDiagnosticPng({ patientId: 'HB-871', mode: 'ECG' }),
+    },
+    {
+      ref: 'HB-DOC-953',
+      personCode: 'HB-871',
+      encounterRef: 'HB-E-5002',
+      title: 'Synthetic Hypertension Follow-up Prescription (PDF)',
+      category: 'PRESCRIPTION',
+      description: 'Sample Hospital B medication order PDF.',
+      filename: 'synthetic-prescription-hb871.pdf',
+      objectKey: '22222222-2222-4222-8222-222222222953.pdf',
+      contentType: 'application/pdf',
+      authoredBy: 'Dr. Priya Adhikari',
+      createdTs: '2026-12-22T12:15:00Z',
+      buffer: buildSyntheticPdf({
+        hospitalName: 'Kathmandu Metro Care Hospital',
+        hospitalCity: 'Kathmandu, Nepal',
+        docType: 'Medication Order',
+        title: 'Outpatient Follow-up Prescription',
+        patientLabel: 'Aarav Shrestha (Synthetic)',
+        patientId: 'HB-871',
+        encounterId: 'HB-E-5002',
+        dateStr: '2026-12-22',
+        author: 'Dr. Priya Adhikari',
+        rows: [
+          ['Losartan 25 mg Tablet', '1 tablet orally every evening', '30 days (Active)'],
+        ],
+        notes: [
+          'Continue home blood pressure monitoring and review prior Hospital A records before dosage changes.',
+          'SYNTHETIC DEMO PRESCRIPTION — not valid for real dispensing.',
+        ],
+      }),
+    },
+    {
+      ref: 'HB-DOC-954',
+      personCode: 'HB-904',
+      encounterRef: 'HB-E-5003',
+      title: 'Synthetic Cardiology Consultation & Echo Summary (PDF)',
+      category: 'CONSULTATION_REPORT',
+      description: 'Sample consultation report PDF for synthetic patient HB-904.',
+      filename: 'synthetic-cardiology-hb904.pdf',
+      objectKey: '22222222-2222-4222-8222-222222222954.pdf',
+      contentType: 'application/pdf',
+      authoredBy: 'Dr. Nabin Thapa',
+      createdTs: '2026-12-10T11:30:00Z',
+      buffer: buildSyntheticPdf({
+        hospitalName: 'Kathmandu Metro Care Hospital',
+        hospitalCity: 'Kathmandu, Nepal',
+        docType: 'Cardiology Consultation Report',
+        title: 'Periodic Lipid & Echocardiogram Evaluation',
+        patientLabel: 'Bikram Rai (Synthetic)',
+        patientId: 'HB-904',
+        encounterId: 'HB-E-5003',
+        dateStr: '2026-12-10',
+        author: 'Dr. Nabin Thapa',
+        rows: [
+          ['Total Cholesterol', '238 mg/dL', 'Ref: 120 - 200 (HIGH)'],
+          ['Ejection Fraction', '60%', 'Preserved LV function'],
+        ],
+        notes: [
+          'Lifestyle guidance reinforced and statin therapy continued. SYNTHETIC DEMO DATA.',
+        ],
+      }),
+    },
+  ];
+
+  for (const doc of sampleDocs) {
+    const filePath = path.join(HB_STORAGE_DIR, doc.objectKey);
+    fs.writeFileSync(filePath, doc.buffer);
+    const checksum = crypto.createHash('sha256').update(doc.buffer).digest('hex');
+    await client.query(
+      `INSERT INTO clinical_attachments (
+        attachment_ref, person_code, encounter_ref, title, category_code, summary_note,
+        display_filename, object_key, storage_driver, content_type, byte_length,
+        digest_sha256, authored_by, created_ts, doc_status, synthetic_flag
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'local_fs',$9,$10,$11,$12,$13,'current',TRUE)
+      ON CONFLICT (attachment_ref) DO UPDATE SET
+        title = EXCLUDED.title,
+        summary_note = EXCLUDED.summary_note,
+        byte_length = EXCLUDED.byte_length,
+        digest_sha256 = EXCLUDED.digest_sha256`,
+      [
+        doc.ref,
+        doc.personCode,
+        doc.encounterRef,
+        doc.title,
+        doc.category,
+        doc.description,
+        doc.filename,
+        doc.objectKey,
+        doc.contentType,
+        doc.buffer.length,
+        checksum,
+        doc.authoredBy,
+        doc.createdTs,
+      ]
     );
   }
 }
