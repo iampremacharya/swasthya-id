@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Building2, ScanLine, Search } from 'lucide-react';
+import { ArrowRight, Building2, ScanLine, Search, Siren } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth.jsx';
 import { SOURCE_META, api, formatDateTime, statusBadgeClass } from '../../services/api.js';
 
@@ -37,6 +37,9 @@ export function ProviderDashboard() {
           </Link>
           <Link to="/provider/request" className="sw-btn sw-btn-primary">
             <Search size={16} /> Request Access (Flow B)
+          </Link>
+          <Link to="/provider/emergency" className="sw-btn sw-btn-danger-outline">
+            <Siren size={16} /> Emergency Access
           </Link>
         </div>
       </div>

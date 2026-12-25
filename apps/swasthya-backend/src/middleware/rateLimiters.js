@@ -40,3 +40,11 @@ export const lookupLimiter = rateLimit({
   legacyHeaders: false,
   handler: jsonLimitHandler('Too many patient lookup or QR scan attempts. Please slow down.'),
 });
+
+export const emergencyLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: jsonLimitHandler('Too many emergency-access requests. Please wait a moment and try again.'),
+});

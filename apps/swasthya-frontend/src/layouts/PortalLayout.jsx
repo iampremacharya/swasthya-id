@@ -13,6 +13,7 @@ import {
   ScanLine,
   Search,
   Shield,
+  Siren,
   X,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth.jsx';
@@ -30,6 +31,7 @@ export function PortalLayout({ mode, children }) {
     { to: '/patient/share', label: 'Share My Records (QR)', icon: QrCode },
     { to: '/patient/requests', label: 'Requests & Sessions', icon: ClipboardCheck },
     { to: '/patient/hospitals', label: 'Connected Hospitals', icon: Building2 },
+    { to: '/patient/emergency', label: 'Emergency Access', icon: Siren },
     { to: '/patient/history', label: 'Access History', icon: History },
   ];
 
@@ -37,6 +39,7 @@ export function PortalLayout({ mode, children }) {
     { to: '/provider', label: 'Provider Dashboard', icon: LayoutDashboard, end: true },
     { to: '/provider/scan', label: 'Scan Patient QR (Flow A)', icon: ScanLine },
     { to: '/provider/request', label: 'Request Access (Flow B)', icon: Search },
+    { to: '/provider/emergency', label: 'Emergency Access', icon: Siren },
     { to: '/provider/history', label: 'Access History', icon: Activity },
   ];
 

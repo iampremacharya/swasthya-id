@@ -99,7 +99,7 @@ export default function App() {
   const [linkBusy, setLinkBusy] = useState(false);
 
   const [encForm, setEncForm] = useState({ careClass: 'ambulatory', serviceUnit: 'Internal Medicine', reasonSummary: '', facilityBranch: 'Kathmandu Central' });
-  const [condForm, setCondForm] = useState({ encounterRef: '', icdSyntheticCode: 'SYN-HB-COND', label: '', lifecycleState: 'active', clinicianNote: '' });
+  const [condForm, setCondForm] = useState({ encounterRef: '', icdSyntheticCode: 'SYN-HB-COND', label: '', lifecycleState: 'active', clinicianNote: '', criticalityLevel: 'NON_CRITICAL' });
   const [resForm, setResForm] = useState({ encounterRef: '', panelCode: 'SYN-PANEL-CBC', analyteName: '', value: '', unit: '', interpretation: 'normal' });
   const [studyForm, setStudyForm] = useState({ encounterRef: '', categoryCode: 'RADIOLOGY', studyName: '', conclusion: '', narrative: '' });
   const [medForm, setMedForm] = useState({ encounterRef: '', medCode: 'SYN-MED-NEW', medicationLabel: '', sigText: '', doseValue: '', doseUnit: 'mg', scheduleCode: 'QD', courseDays: 14 });
@@ -108,6 +108,8 @@ export default function App() {
   const [docBusy, setDocBusy] = useState(false);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [emgBasics, setEmgBasics] = useState({ aboGroup: '', aboVerificationState: 'CLINICIAN_RECORDED', allergiesText: '', allergiesVerificationState: 'CLINICIAN_RECORDED' });
+  const [surgForm, setSurgForm] = useState({ encounterRef: '', procedureCode: 'SYN-SURG', procedureTitle: '', performedDate: '', majorFlag: true, outcomeNote: '', verificationState: 'CLINICIAN_RECORDED' });
 
   const loadPersonsAndDash = useCallback(
     async (query = searchQuery) => {
@@ -124,6 +126,12 @@ export default function App() {
     if (!code) return null;
     const data = await apiFetch(`/api/hms/persons/${encodeURIComponent(code)}`);
     setRecord(data);
+    setEmgBasics({
+      aboGroup: data.person?.abo_group || '',
+      aboVerificationState: data.person?.abo_verification_state || 'CLINICIAN_RECORDED',
+      allergiesText: '',
+      allergiesVerificationState: 'CLINICIAN_RECORDED',
+    });
     return data;
   }, []);
 
@@ -294,9 +302,52 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ personCode: selectedCode, ...condForm, encounterRef: condForm.encounterRef || null }),
       });
-      setCondForm({ encounterRef: '', icdSyntheticCode: 'SYN-HB-COND', label: '', lifecycleState: 'active', clinicianNote: '' });
+      setCondForm({ encounterRef: '', icdSyntheticCode: 'SYN-HB-COND', label: '', lifecycleState: 'active', clinicianNote: '', criticalityLevel: 'NON_CRITICAL' });
       await loadRecord(selectedCode);
       setNotice('Condition saved to swasthya_hospital_b.');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function saveEmergencyBasics(e) {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      const payload = {
+        aboGroup: emgBasics.aboGroup,
+        aboVerificationState: emgBasics.aboVerificationState,
+      };
+      if (emgBasics.allergiesText.trim()) {
+        payload.allergiesText = emgBasics.allergiesText.trim();
+        payload.allergiesVerificationState = emgBasics.allergiesVerificationState;
+      }
+      await apiFetch(`/api/hms/persons/${encodeURIComponent(selectedCode)}/emergency-basics`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      setEmgBasics((prev) => ({ ...prev, allergiesText: '' }));
+      await loadRecord(selectedCode);
+      await loadPersonsAndDash();
+      setNotice('Emergency-profile ABO / allergy metadata updated in swasthya_hospital_b.');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function addSurgery(e) {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      await apiFetch('/api/hms/surgeries', {
+        method: 'POST',
+        body: JSON.stringify({ personCode: selectedCode, ...surgForm, encounterRef: surgForm.encounterRef || null }),
+      });
+      setSurgForm({ encounterRef: '', procedureCode: 'SYN-SURG', procedureTitle: '', performedDate: '', majorFlag: true, outcomeNote: '', verificationState: 'CLINICIAN_RECORDED' });
+      await loadRecord(selectedCode);
+      setNotice('Surgical event saved to swasthya_hospital_b.');
     } catch (err) {
       setError(err.message);
     }
@@ -660,6 +711,10 @@ export default function App() {
                   <div className="hb-field"><label>Encounter</label><select value={condForm.encounterRef} onChange={(e) => setCondForm({ ...condForm, encounterRef: e.target.value })}><option value="">None</option>{record.encounters.map((e) => <option key={e.encounter_ref} value={e.encounter_ref}>{e.encounter_ref}</option>)}</select></div>
                 </div>
                 <div className="hb-field"><label>Clinician Note</label><input value={condForm.clinicianNote} onChange={(e) => setCondForm({ ...condForm, clinicianNote: e.target.value })} /></div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, fontSize: 12.5 }}>
+                  <input type="checkbox" checked={condForm.criticalityLevel === 'CRITICAL'} onChange={(e) => setCondForm({ ...condForm, criticalityLevel: e.target.checked ? 'CRITICAL' : 'NON_CRITICAL' })} />
+                  Mark as CRITICAL condition (included in emergency profile while active)
+                </label>
                 <button type="submit" className="hb-btn hb-btn-teal hb-btn-sm">Save Condition</button>
               </form>
             </div>
@@ -738,6 +793,37 @@ export default function App() {
                 <button type="submit" className="hb-btn hb-btn-teal hb-btn-sm">Save Medication Order</button>
               </form>
             </div>
+
+            {['PHYSICIAN', 'SPECIALIST'].includes(auth.clinician.role) && (
+              <div className="hb-card">
+                <h3 style={{ margin: '0 0 10px' }}>Emergency Profile Metadata & Surgical Events</h3>
+                <form onSubmit={saveEmergencyBasics} style={{ marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid #d2e0de' }}>
+                  <div className="hb-form-row">
+                    <div className="hb-field"><label>ABO Group</label><input value={emgBasics.aboGroup} onChange={(e) => setEmgBasics({ ...emgBasics, aboGroup: e.target.value })} placeholder="e.g. O+" /></div>
+                    <div className="hb-field"><label>ABO Verification</label><select value={emgBasics.aboVerificationState} onChange={(e) => setEmgBasics({ ...emgBasics, aboVerificationState: e.target.value })}><option value="LAB_VERIFIED">LAB_VERIFIED</option><option value="CLINICIAN_RECORDED">CLINICIAN_RECORDED</option><option value="SELF_REPORTED">SELF_REPORTED</option><option value="UNVERIFIED">UNVERIFIED</option></select></div>
+                    <div className="hb-field"><label>Set Allergy Entry (optional)</label><input value={emgBasics.allergiesText} onChange={(e) => setEmgBasics({ ...emgBasics, allergiesText: e.target.value })} placeholder="e.g. Sulfa drugs (rash)" /></div>
+                    <div className="hb-field"><label>Allergy Verification</label><select value={emgBasics.allergiesVerificationState} onChange={(e) => setEmgBasics({ ...emgBasics, allergiesVerificationState: e.target.value })}><option value="LAB_VERIFIED">LAB_VERIFIED</option><option value="CLINICIAN_RECORDED">CLINICIAN_RECORDED</option><option value="SELF_REPORTED">SELF_REPORTED</option><option value="UNVERIFIED">UNVERIFIED</option></select></div>
+                  </div>
+                  <button type="submit" className="hb-btn hb-btn-teal hb-btn-sm">Update Emergency Basics</button>
+                </form>
+
+                {(record.surgeries || []).map((s) => (
+                  <div key={s.surgery_ref} className="hb-timeline-item">
+                    <strong>{s.procedure_title}</strong> <code>{s.surgery_ref}</code> · {String(s.performed_ts).slice(0, 10)} · <span className="hb-pill hb-pill-teal">{s.verification_state}</span>
+                  </div>
+                ))}
+
+                <form onSubmit={addSurgery} style={{ marginTop: 10 }}>
+                  <div className="hb-form-row">
+                    <div className="hb-field"><label>Code</label><input value={surgForm.procedureCode} onChange={(e) => setSurgForm({ ...surgForm, procedureCode: e.target.value })} required /></div>
+                    <div className="hb-field"><label>Surgery Title</label><input value={surgForm.procedureTitle} onChange={(e) => setSurgForm({ ...surgForm, procedureTitle: e.target.value })} required /></div>
+                    <div className="hb-field"><label>Date Performed</label><input type="date" value={surgForm.performedDate} onChange={(e) => setSurgForm({ ...surgForm, performedDate: e.target.value })} required /></div>
+                    <div className="hb-field"><label>Verification</label><select value={surgForm.verificationState} onChange={(e) => setSurgForm({ ...surgForm, verificationState: e.target.value })}><option value="CLINICIAN_RECORDED">CLINICIAN_RECORDED</option><option value="SELF_REPORTED">SELF_REPORTED</option><option value="LAB_VERIFIED">LAB_VERIFIED</option></select></div>
+                  </div>
+                  <button type="submit" className="hb-btn hb-btn-teal hb-btn-sm">Save Surgical Event</button>
+                </form>
+              </div>
+            )}
           </>
         )}
       </main>

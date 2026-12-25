@@ -162,6 +162,8 @@ export async function seedSwasthyaId(client, { hashPassword }) {
       full_name: 'Dr. Ramesh Bhattarai (Synthetic)',
       specialty: 'Internal Medicine',
       license_number: 'SYN-NMC-A1042',
+      clinical_role: 'DOCTOR',
+      hms_identifier: 'dr.bhattarai',
     },
     {
       email: 'dr.adhiraj@hospital-b.demo.swasthya.test',
@@ -170,21 +172,25 @@ export async function seedSwasthyaId(client, { hashPassword }) {
       full_name: 'Dr. Priya Adhikari (Synthetic)',
       specialty: 'Emergency & Internal Medicine',
       license_number: 'SYN-NMC-B2088',
+      clinical_role: 'PHYSICIAN',
+      hms_identifier: 'dr.adhikari@kmch.demo',
     },
   ];
 
   for (const pr of providers) {
     const userId = await upsertUser(pr.email, 'PROVIDER', true);
     await client.query(
-      `INSERT INTO providers (user_id, hospital_id, provider_code, full_name, specialty, license_number, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+      `INSERT INTO providers (user_id, hospital_id, provider_code, full_name, specialty, license_number, is_active, clinical_role, emergency_access_enabled, hms_identifier)
+       VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7, TRUE, $8)
        ON CONFLICT (provider_code) DO UPDATE SET
          hospital_id = EXCLUDED.hospital_id,
          full_name = EXCLUDED.full_name,
          specialty = EXCLUDED.specialty,
+         clinical_role = EXCLUDED.clinical_role,
+         hms_identifier = EXCLUDED.hms_identifier,
          is_active = TRUE,
          updated_at = NOW()`,
-      [userId, hospitalIds[pr.hospital], pr.provider_code, pr.full_name, pr.specialty, pr.license_number]
+      [userId, hospitalIds[pr.hospital], pr.provider_code, pr.full_name, pr.specialty, pr.license_number, pr.clinical_role, pr.hms_identifier]
     );
   }
 

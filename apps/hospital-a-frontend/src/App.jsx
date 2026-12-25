@@ -101,7 +101,7 @@ export default function App() {
   const [linkBusy, setLinkBusy] = useState(false);
 
   const [visitForm, setVisitForm] = useState({ deptName: 'General Medicine', visitType: 'OPD', chiefComplaint: '', clinicalNotes: '' });
-  const [diagForm, setDiagForm] = useState({ visitId: '', diagnosisCode: 'SYN-HA-DX', diagnosisTitle: '', severity: 'MODERATE', clinicalStatus: 'active', notes: '' });
+  const [diagForm, setDiagForm] = useState({ visitId: '', diagnosisCode: 'SYN-HA-DX', diagnosisTitle: '', severity: 'MODERATE', clinicalStatus: 'active', notes: '', isCritical: false });
   const [labForm, setLabForm] = useState({ visitId: '', testCode: 'SYN-CBC-WBC', testName: '', resultNumeric: '', resultText: '', resultUnit: '', referenceRange: '', abnormalFlag: 'NORMAL' });
   const [imgForm, setImgForm] = useState({ visitId: '', modality: 'X-RAY', studyCode: 'SYN-IMG-DX', studyTitle: '', findings: '', impression: '' });
   const [rxForm, setRxForm] = useState({ visitId: '', drugCode: 'SYN-DRUG-NEW', drugName: '', dosage: '', frequency: 'Once daily', route: 'Oral', durationDays: 7, instructions: '', rxStatus: 'active' });
@@ -110,6 +110,8 @@ export default function App() {
   const [docBusy, setDocBusy] = useState(false);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [emgBasics, setEmgBasics] = useState({ bloodType: '', bloodTypeVerificationStatus: 'CLINICIAN_RECORDED', allergiesText: '', allergiesVerificationStatus: 'SELF_REPORTED' });
+  const [surgForm, setSurgForm] = useState({ visitId: '', procedureCode: 'SYN-SURG', procedureName: '', performedDate: '', isMajor: true, outcomeSummary: '', verificationStatus: 'CLINICIAN_RECORDED' });
 
   const loadPatientsAndOverview = useCallback(
     async (query = searchQuery) => {
@@ -126,6 +128,12 @@ export default function App() {
     if (!id) return null;
     const data = await apiFetch(`/api/hms/patients/${encodeURIComponent(id)}`);
     setChart(data);
+    setEmgBasics({
+      bloodType: data.patient?.blood_type || '',
+      bloodTypeVerificationStatus: data.patient?.blood_type_verification_status || 'CLINICIAN_RECORDED',
+      allergiesText: data.patient?.allergies_text || '',
+      allergiesVerificationStatus: data.patient?.allergies_verification_status || 'SELF_REPORTED',
+    });
     return data;
   }, []);
 
@@ -301,9 +309,43 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ localPatientId: selectedId, ...diagForm, visitId: diagForm.visitId || null }),
       });
-      setDiagForm({ visitId: '', diagnosisCode: 'SYN-HA-DX', diagnosisTitle: '', severity: 'MODERATE', clinicalStatus: 'active', notes: '' });
+      setDiagForm({ visitId: '', diagnosisCode: 'SYN-HA-DX', diagnosisTitle: '', severity: 'MODERATE', clinicalStatus: 'active', notes: '', isCritical: false });
       await loadChart(selectedId);
       setNotice('Diagnosis recorded in swasthya_hospital_a.');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function saveEmergencyBasics(e) {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      await apiFetch(`/api/hms/patients/${encodeURIComponent(selectedId)}/emergency-basics`, {
+        method: 'PATCH',
+        body: JSON.stringify(emgBasics),
+      });
+      await loadChart(selectedId);
+      await loadPatientsAndOverview();
+      setNotice('Emergency-profile blood group / allergy metadata saved to swasthya_hospital_a.');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function submitSurgery(e) {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      await apiFetch('/api/hms/surgeries', {
+        method: 'POST',
+        body: JSON.stringify({ localPatientId: selectedId, ...surgForm, visitId: surgForm.visitId || null }),
+      });
+      setSurgForm({ visitId: '', procedureCode: 'SYN-SURG', procedureName: '', performedDate: '', isMajor: true, outcomeSummary: '', verificationStatus: 'CLINICIAN_RECORDED' });
+      await loadChart(selectedId);
+      setNotice('Surgical procedure recorded in swasthya_hospital_a.');
     } catch (err) {
       setError(err.message);
     }
@@ -609,9 +651,57 @@ export default function App() {
                   <button className={`ha-tab ${tab === 'imaging' ? 'active' : ''}`} onClick={() => setTab('imaging')}>Imaging ({chart.imaging.length})</button>
                   <button className={`ha-tab ${tab === 'rx' ? 'active' : ''}`} onClick={() => setTab('rx')}>Prescriptions ({chart.prescriptions.length})</button>
                   <button className={`ha-tab ${tab === 'docs' ? 'active' : ''}`} onClick={() => setTab('docs')}>Documents ({chart.documents.length})</button>
+                  <button className={`ha-tab ${tab === 'emergency' ? 'active' : ''}`} onClick={() => setTab('emergency')}>Surgeries & Basics ({(chart.surgeries || []).length})</button>
                 </div>
 
                 <div style={{ padding: 16 }}>
+                  {tab === 'emergency' && (
+                    <div>
+                      <form onSubmit={saveEmergencyBasics} style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid #d5dde7' }}>
+                        <div style={{ fontWeight: 600, color: '#16324f', marginBottom: 8 }}>Blood Group & Allergy Verification Metadata</div>
+                        <div className="ha-form-grid">
+                          <div className="ha-field"><label>Blood Group</label><input value={emgBasics.bloodType} onChange={(e) => setEmgBasics({ ...emgBasics, bloodType: e.target.value })} placeholder="e.g. A+" /></div>
+                          <div className="ha-field"><label>Blood Verification</label><select value={emgBasics.bloodTypeVerificationStatus} onChange={(e) => setEmgBasics({ ...emgBasics, bloodTypeVerificationStatus: e.target.value })}><option value="LAB_VERIFIED">LAB_VERIFIED</option><option value="CLINICIAN_RECORDED">CLINICIAN_RECORDED</option><option value="SELF_REPORTED">SELF_REPORTED</option><option value="UNVERIFIED">UNVERIFIED</option></select></div>
+                          <div className="ha-field"><label>Known Allergies</label><input value={emgBasics.allergiesText} onChange={(e) => setEmgBasics({ ...emgBasics, allergiesText: e.target.value })} placeholder="Leave blank if not recorded" /></div>
+                          <div className="ha-field"><label>Allergy Verification</label><select value={emgBasics.allergiesVerificationStatus} onChange={(e) => setEmgBasics({ ...emgBasics, allergiesVerificationStatus: e.target.value })}><option value="LAB_VERIFIED">LAB_VERIFIED</option><option value="CLINICIAN_RECORDED">CLINICIAN_RECORDED</option><option value="SELF_REPORTED">SELF_REPORTED</option><option value="UNVERIFIED">UNVERIFIED</option></select></div>
+                        </div>
+                        <button type="submit" className="ha-btn ha-btn-primary">Update Emergency Basics</button>
+                      </form>
+
+                      <div style={{ fontWeight: 600, color: '#16324f', marginBottom: 8 }}>Surgical Procedures</div>
+                      {(chart.surgeries || []).length === 0 ? (
+                        <div style={{ fontSize: 13, color: '#5b6b7d', marginBottom: 12 }}>No surgical procedures recorded.</div>
+                      ) : (
+                        <table className="ha-table" style={{ marginBottom: 14 }}>
+                          <thead><tr><th>ID</th><th>Procedure</th><th>Performed</th><th>Major</th><th>Verification</th></tr></thead>
+                          <tbody>
+                            {(chart.surgeries || []).map((s) => (
+                              <tr key={s.procedure_id}>
+                                <td><code>{s.procedure_id}</code></td>
+                                <td><strong>{s.procedure_name}</strong></td>
+                                <td>{String(s.performed_date).slice(0, 10)}</td>
+                                <td>{s.is_major ? 'YES' : 'No'}</td>
+                                <td><span className="ha-badge ha-badge-blue">{s.verification_status}</span></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                      {auth.staff.role === 'DOCTOR' && (
+                        <form onSubmit={submitSurgery} style={{ paddingTop: 12, borderTop: '1px solid #d5dde7' }}>
+                          <div style={{ fontWeight: 600, color: '#16324f', marginBottom: 8 }}>Record Major Surgery</div>
+                          <div className="ha-form-grid">
+                            <div className="ha-field"><label>Code</label><input value={surgForm.procedureCode} onChange={(e) => setSurgForm({ ...surgForm, procedureCode: e.target.value })} required /></div>
+                            <div className="ha-field"><label>Procedure Name</label><input value={surgForm.procedureName} onChange={(e) => setSurgForm({ ...surgForm, procedureName: e.target.value })} required /></div>
+                            <div className="ha-field"><label>Date Performed</label><input type="date" value={surgForm.performedDate} onChange={(e) => setSurgForm({ ...surgForm, performedDate: e.target.value })} required /></div>
+                            <div className="ha-field"><label>Verification</label><select value={surgForm.verificationStatus} onChange={(e) => setSurgForm({ ...surgForm, verificationStatus: e.target.value })}><option value="CLINICIAN_RECORDED">CLINICIAN_RECORDED</option><option value="SELF_REPORTED">SELF_REPORTED</option><option value="LAB_VERIFIED">LAB_VERIFIED</option></select></div>
+                          </div>
+                          <button type="submit" className="ha-btn ha-btn-primary">Save Surgery</button>
+                        </form>
+                      )}
+                    </div>
+                  )}
+
                   {tab === 'visits' && (
                     <>
                       <table className="ha-table">
@@ -670,6 +760,10 @@ export default function App() {
                           <div className="ha-field"><label>Associated Visit</label><select value={diagForm.visitId} onChange={(e) => setDiagForm({ ...diagForm, visitId: e.target.value })}><option value="">None</option>{chart.visits.map((v) => <option key={v.visit_id} value={v.visit_id}>{v.visit_id} — {v.dept_name}</option>)}</select></div>
                         </div>
                         <div className="ha-field"><label>Notes</label><textarea rows={2} value={diagForm.notes} onChange={(e) => setDiagForm({ ...diagForm, notes: e.target.value })} /></div>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, fontSize: 12.5 }}>
+                          <input type="checkbox" checked={Boolean(diagForm.isCritical)} onChange={(e) => setDiagForm({ ...diagForm, isCritical: e.target.checked })} />
+                          Mark as critical condition (included in emergency profile while active)
+                        </label>
                         <button type="submit" className="ha-btn ha-btn-primary">Save Diagnosis</button>
                       </form>
                     </>

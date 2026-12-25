@@ -12,6 +12,7 @@ import {
   getAttachmentsAsDocumentReferencesFhir,
   getAttachmentMetadataForPerson,
   getRecordsBundle,
+  getEmergencyProfileBundle,
 } from './fhirAdapter.js';
 
 export const fhirRouter = express.Router();
@@ -38,6 +39,9 @@ fhirRouter.get('/metadata', (_req, res) => {
           { type: 'Patient', interaction: [{ code: 'read' }] },
           { type: 'Encounter', interaction: [{ code: 'search-type' }] },
           { type: 'Condition', interaction: [{ code: 'search-type' }] },
+          { type: 'AllergyIntolerance', interaction: [{ code: 'search-type' }] },
+          { type: 'Procedure', interaction: [{ code: 'search-type' }] },
+          { type: 'MedicationStatement', interaction: [{ code: 'search-type' }] },
           { type: 'Observation', interaction: [{ code: 'search-type' }] },
           { type: 'DiagnosticReport', interaction: [{ code: 'search-type' }] },
           { type: 'MedicationRequest', interaction: [{ code: 'search-type' }] },
@@ -237,6 +241,22 @@ fhirRouter.get('/records', async (req, res, next) => {
     if (!bundle) {
       return res.status(404).json(operationOutcome('error', 'not-found', `Person ${patient} not found in Hospital B.`));
     }
+    res.json(bundle);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Predefined emergency-profile FHIR R4 Bundle (ONLY the 5 approved categories)
+fhirRouter.get('/emergency-profile', async (req, res, next) => {
+  try {
+    const patient = requirePatientParam(req, res);
+    if (!patient) return;
+    const bundle = await getEmergencyProfileBundle(patient);
+    if (!bundle) {
+      return res.status(404).json(operationOutcome('error', 'not-found', `Person ${patient} not found in Hospital B.`));
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
     res.json(bundle);
   } catch (err) {
     next(err);

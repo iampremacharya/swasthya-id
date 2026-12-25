@@ -1,6 +1,7 @@
 import { pool } from '../db/pool.js';
 
-const SENSITIVE_KEY_PATTERN = /(password|otp|token|secret|apikey|api_key|authorization|cookie|raw_payload)/i;
+const SENSITIVE_KEY_PATTERN =
+  /(password|otp|token|secret|apikey|api_key|authorization|cookie|raw_payload|allerg|medication|blood_group|bloodgroup|surger|condition_text|clinical_notes)/i;
 
 function sanitizeMetadata(meta) {
   if (!meta || typeof meta !== 'object') return {};
@@ -24,6 +25,8 @@ export async function recordAudit(entry, db = pool) {
     providerId = null,
     hospitalId = null,
     sessionId = null,
+    emergencyRequestId = null,
+    emergencySessionId = null,
     action,
     sourceCode = null,
     resourceCategories = null,
@@ -35,8 +38,9 @@ export async function recordAudit(entry, db = pool) {
   await db.query(
     `INSERT INTO audit_logs (
       actor_user_id, actor_role, patient_id, provider_id, hospital_id, session_id,
+      emergency_request_id, emergency_session_id,
       action, source_code, resource_categories, decision, reason_code, metadata
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12::jsonb)`,
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14::jsonb)`,
     [
       actorUserId,
       actorRole,
@@ -44,6 +48,8 @@ export async function recordAudit(entry, db = pool) {
       providerId,
       hospitalId,
       sessionId,
+      emergencyRequestId,
+      emergencySessionId,
       action,
       sourceCode,
       resourceCategories ? JSON.stringify(resourceCategories) : null,

@@ -20,6 +20,7 @@ test('Hospital B FHIR Adapter blocks unauthenticated clinical requests with Oper
 
     for (const ep of [
       '/fhir/records?patient=HB-871',
+      '/fhir/emergency-profile?patient=HB-871',
       '/fhir/DocumentReference?patient=HB-871',
       '/fhir/Binary/HB-DOC-951?patient=HB-871',
     ]) {
@@ -31,6 +32,9 @@ test('Hospital B FHIR Adapter blocks unauthenticated clinical requests with Oper
 
     const hmsUnauth = await fetch(`http://127.0.0.1:${port}/api/hms/documents/HB-DOC-951/content`);
     assert.equal(hmsUnauth.status, 401);
+
+    const emgUnauth = await fetch(`http://127.0.0.1:${port}/api/hms/emergency/sessions`);
+    assert.equal(emgUnauth.status, 401);
   } finally {
     server.close();
   }

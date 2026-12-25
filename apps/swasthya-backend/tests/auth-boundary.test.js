@@ -12,8 +12,12 @@ test('Swasthya ID protected routes reject unauthenticated access', async () => {
       '/api/auth/me',
       '/api/patients/me/records',
       '/api/patients/me/link-requests',
+      '/api/patients/me/emergency-settings',
+      '/api/patients/me/emergency-history',
       '/api/patients/me/documents/hospital-a/HA-DOC-901/content',
       '/api/providers/patients/SW-10001',
+      '/api/emergency/reasons',
+      '/api/emergency/sessions',
       '/api/audit-logs',
     ];
     for (const ep of endpoints) {
@@ -23,6 +27,23 @@ test('Swasthya ID protected routes reject unauthenticated access', async () => {
       assert.equal(body.success, false);
       assert.equal(body.error.code, 'UNAUTHORIZED');
     }
+
+    for (const method of ['PUT', 'DELETE']) {
+      const contactRes = await fetch(`http://127.0.0.1:${port}/api/patients/me/emergency-settings/contact`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: method === 'PUT' ? JSON.stringify({ name: 'Test', phone: '+977-9801001111' }) : undefined,
+      });
+      assert.equal(contactRes.status, 401);
+    }
+
+    // Emergency integration endpoint must reject missing/invalid hospital credentials
+    const emgIntRes = await fetch(`http://127.0.0.1:${port}/api/integrations/hospitals/emergency/lookup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Hospital-Code': 'hospital-a', 'X-Hospital-Api-Key': 'wrong-key' },
+      body: JSON.stringify({ swasthyaId: 'SW-10001', actor: { doctorExternalId: '1', doctorUsername: 'dr.bhattarai', doctorName: 'Dr', doctorRole: 'DOCTOR' } }),
+    });
+    assert.equal(emgIntRes.status, 401);
 
     // Hospital linking integration endpoint must reject missing/invalid API keys
     const linkRes = await fetch(`http://127.0.0.1:${port}/api/integrations/hospitals/link-requests`, {

@@ -20,6 +20,7 @@ const registerSchema = z.object({
   phone: z.string().min(7).max(24),
   address: z.string().max(240).optional().default(''),
   bloodGroup: z.string().max(8).optional().default(''),
+  emergencyAccessEnabled: z.boolean().optional().default(false),
 });
 
 const loginSchema = z.object({
@@ -79,10 +80,39 @@ authRouter.post('/register', authLimiter, async (req, res, next) => {
     }
 
     const patientRes = await client.query(
-      `INSERT INTO patients (user_id, swasthya_id, full_name, date_of_birth, gender, phone, address, blood_group)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-       RETURNING id, swasthya_id, full_name, date_of_birth, gender, phone, address, blood_group`,
-      [user.id, swasthyaId, parsed.fullName.trim(), parsed.dateOfBirth, parsed.gender, parsed.phone.trim(), parsed.address || null, parsed.bloodGroup || null]
+      `INSERT INTO patients (
+         user_id, swasthya_id, full_name, date_of_birth, gender, phone, address, blood_group,
+         emergency_access_enabled, emergency_access_updated_at
+       )
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())
+       RETURNING id, swasthya_id, full_name, date_of_birth, gender, phone, address, blood_group, emergency_access_enabled`,
+      [
+        user.id,
+        swasthyaId,
+        parsed.fullName.trim(),
+        parsed.dateOfBirth,
+        parsed.gender,
+        parsed.phone.trim(),
+        parsed.address || null,
+        parsed.bloodGroup || null,
+        Boolean(parsed.emergencyAccessEnabled),
+      ]
+    );
+
+    await recordAudit(
+      {
+        actorUserId: user.id,
+        actorRole: 'PATIENT',
+        patientId: patientRes.rows[0].id,
+        action: 'EMERGENCY_PREFERENCE_CHANGED',
+        decision: 'INFO',
+        metadata: {
+          previousState: 'UNSET',
+          newState: parsed.emergencyAccessEnabled ? 'ENABLED' : 'DISABLED',
+          source: 'REGISTRATION',
+        },
+      },
+      client
     );
 
     await recordAudit(
@@ -123,7 +153,7 @@ authRouter.post('/login', authLimiter, async (req, res, next) => {
 
     const found = await pool.query(
       `SELECT u.id, u.email, u.password_hash, u.role, u.is_active,
-              p.id AS patient_id, p.swasthya_id, p.full_name AS patient_name, p.date_of_birth, p.gender, p.phone, p.address, p.blood_group,
+              p.id AS patient_id, p.swasthya_id, p.full_name AS patient_name, p.date_of_birth, p.gender, p.phone, p.address, p.blood_group, p.emergency_access_enabled,
               pr.id AS provider_id, pr.provider_code, pr.full_name AS provider_name, pr.specialty, pr.license_number, pr.is_active AS provider_active,
               h.id AS hospital_id, h.code AS hospital_code, h.name AS hospital_name, h.city AS hospital_city
        FROM users u
@@ -180,6 +210,7 @@ authRouter.post('/login', authLimiter, async (req, res, next) => {
             phone: row.phone,
             address: row.address,
             bloodGroup: row.blood_group,
+            emergencyAccessEnabled: Boolean(row.emergency_access_enabled),
           }
         : row.role === 'PROVIDER'
           ? {
@@ -224,7 +255,7 @@ authRouter.get('/me', requireAuth, async (req, res, next) => {
     const a = req.auth;
     if (a.role === 'PATIENT') {
       const p = await pool.query(
-        'SELECT id, swasthya_id, full_name, date_of_birth, gender, phone, address, blood_group, emergency_contact FROM patients WHERE id = $1',
+        'SELECT id, swasthya_id, full_name, date_of_birth, gender, phone, address, blood_group, emergency_contact, emergency_access_enabled FROM patients WHERE id = $1',
         [a.patientId]
       );
       const r = p.rows[0];
@@ -241,6 +272,7 @@ authRouter.get('/me', requireAuth, async (req, res, next) => {
               address: r.address,
               bloodGroup: r.blood_group,
               emergencyContact: r.emergency_contact,
+              emergencyAccessEnabled: Boolean(r.emergency_access_enabled),
             }
           : null,
       });

@@ -4,7 +4,14 @@ import { z } from 'zod';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { generateOpaqueToken, sha256Hex, verifyPassword } from './crypto.js';
-import { createCentralLinkRequest, fetchCentralLinkStatus } from './centralClient.js';
+import {
+  createCentralLinkRequest,
+  fetchCentralLinkStatus,
+  centralEmergencyLookup,
+  centralEmergencyCreateRequest,
+  centralEmergencyListSessions,
+  centralEmergencyGetProfile,
+} from './centralClient.js';
 import { parseSingleFileMultipart } from './multipart.js';
 import {
   buildContentDisposition,
@@ -74,6 +81,43 @@ const conditionSchema = z.object({
   lifecycleState: z.enum(['active', 'recurrence', 'resolved']).default('active'),
   onsetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   clinicianNote: z.string().max(1000).optional().default(''),
+  criticalityLevel: z.enum(['CRITICAL', 'NON_CRITICAL']).optional().default('NON_CRITICAL'),
+});
+
+const emergencyBasicsSchema = z.object({
+  aboGroup: z.string().trim().max(8).optional(),
+  aboVerificationState: z.enum(['LAB_VERIFIED', 'CLINICIAN_RECORDED', 'SELF_REPORTED', 'UNVERIFIED']).optional(),
+  allergiesText: z.string().trim().max(400).optional(),
+  allergiesVerificationState: z.enum(['LAB_VERIFIED', 'CLINICIAN_RECORDED', 'SELF_REPORTED', 'UNVERIFIED']).optional(),
+});
+
+const surgeryEventSchema = z.object({
+  personCode: z.string().min(2).max(32),
+  encounterRef: z.string().max(32).optional().nullable(),
+  procedureCode: z.string().trim().min(2).max(40),
+  procedureTitle: z.string().trim().min(2).max(180),
+  performedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD date format.'),
+  majorFlag: z.boolean().optional().default(true),
+  outcomeNote: z.string().max(500).optional().default(''),
+  verificationState: z.enum(['LAB_VERIFIED', 'CLINICIAN_RECORDED', 'SELF_REPORTED', 'UNVERIFIED']).optional().default('CLINICIAN_RECORDED'),
+});
+
+const emgLookupSchema = z.object({
+  swasthyaId: z.string().trim().toUpperCase().regex(/^SW-\d{4,8}$/, 'Enter a valid Swasthya ID (for example: SW-10001).'),
+});
+
+const emgRequestSchema = z.object({
+  swasthyaId: z.string().trim().toUpperCase().regex(/^SW-\d{4,8}$/, 'Enter a valid Swasthya ID (for example: SW-10001).'),
+  reasonCode: z.enum([
+    'UNCONSCIOUS_PATIENT',
+    'LIFE_THREATENING_EMERGENCY',
+    'ACUTE_TRAUMA',
+    'CARDIAC_OR_RESPIRATORY_ARREST',
+    'SEVERE_ALLERGIC_REACTION',
+    'IMMEDIATE_SURGICAL_INTERVENTION',
+    'OTHER_CRITICAL_EMERGENCY',
+  ]),
+  justification: z.string().trim().min(10, 'Provide a clear emergency justification (at least 10 characters).').max(500),
 });
 
 const resultSchema = z.object({
@@ -527,7 +571,7 @@ hmsRouter.get('/persons/:code', requireClinician, async (req, res, next) => {
       return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Person record not found in Hospital B.' } });
     }
     const person = await syncPendingLinkForPerson(personRes.rows[0]);
-    const [encounters, conditions, testResults, studies, medicationOrders, documents] = await Promise.all([
+    const [encounters, conditions, testResults, studies, medicationOrders, documents, surgeries] = await Promise.all([
       pool.query('SELECT * FROM encounters WHERE person_code = $1 ORDER BY occurred_start DESC', [code]),
       pool.query('SELECT * FROM conditions WHERE person_code = $1 ORDER BY onset_date DESC', [code]),
       pool.query('SELECT * FROM test_results WHERE person_code = $1 ORDER BY sampled_ts DESC', [code]),
@@ -542,6 +586,7 @@ hmsRouter.get('/persons/:code', requireClinician, async (req, res, next) => {
          ORDER BY created_ts DESC`,
         [code]
       ),
+      pool.query('SELECT * FROM surgical_events WHERE person_code = $1 ORDER BY performed_ts DESC', [code]),
     ]);
     res.json({
       success: true,
@@ -553,6 +598,7 @@ hmsRouter.get('/persons/:code', requireClinician, async (req, res, next) => {
         studies: studies.rows,
         medicationOrders: medicationOrders.rows,
         documents: documents.rows,
+        surgeries: surgeries.rows,
       },
     });
   } catch (err) {
@@ -653,10 +699,10 @@ hmsRouter.post('/conditions', requireClinician, async (req, res, next) => {
     const encounterRef = await assertValidEncounterForPerson(d.encounterRef || null, d.personCode);
     const ref = makeShortRef('HB-C');
     const inserted = await pool.query(
-      `INSERT INTO conditions (condition_ref, person_code, encounter_ref, icd_synthetic_code, label, verification_state, lifecycle_state, onset_date, clinician_note, authored_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::date, CURRENT_DATE),$9,$10)
+      `INSERT INTO conditions (condition_ref, person_code, encounter_ref, icd_synthetic_code, label, verification_state, lifecycle_state, onset_date, clinician_note, authored_by, criticality_level, updated_ts)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::date, CURRENT_DATE),$9,$10,$11,NOW())
        RETURNING *`,
-      [ref, d.personCode, encounterRef, d.icdSyntheticCode, d.label, d.verificationState, d.lifecycleState, d.onsetDate || null, d.clinicianNote, req.clinician.display_name]
+      [ref, d.personCode, encounterRef, d.icdSyntheticCode, d.label, d.verificationState, d.lifecycleState, d.onsetDate || null, d.clinicianNote, req.clinician.display_name, d.criticalityLevel]
     );
     res.status(201).json({ success: true, data: inserted.rows[0] });
   } catch (err) {
@@ -870,6 +916,192 @@ hmsRouter.get('/documents/:docId/content', requireClinician, async (req, res, ne
       }
     });
     stream.pipe(res);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ============================================================================
+// HOSPITAL B EMERGENCY-RELEVANT CLINICAL DATA MANAGEMENT
+// ============================================================================
+hmsRouter.patch('/persons/:code/emergency-basics', requireClinician, async (req, res, next) => {
+  try {
+    if (!['PHYSICIAN', 'SPECIALIST'].includes(req.clinician.clinician_role)) {
+      return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Only physicians or specialists may update emergency clinical fields.' } });
+    }
+    const parsed = emergencyBasicsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message || 'Invalid emergency basics update.' } });
+    }
+    const exists = await pool.query('SELECT * FROM person_registry WHERE person_code = $1', [req.params.code]);
+    if (exists.rowCount === 0) {
+      return res.status(404).json({ success: false, error: { code: 'PERSON_NOT_FOUND', message: 'Hospital B person not found.' } });
+    }
+    const d = parsed.data;
+    const fields = [];
+    const vals = [req.params.code];
+    if (d.aboGroup !== undefined) {
+      vals.push(d.aboGroup || null);
+      fields.push(`abo_group = $${vals.length}`, `abo_updated_ts = NOW()`, `abo_source_ref = 'person_registry:${req.params.code.replace(/[^A-Za-z0-9_-]/g, '')}#abo_group'`);
+    }
+    if (d.aboVerificationState !== undefined) {
+      vals.push(d.aboVerificationState);
+      fields.push(`abo_verification_state = $${vals.length}`);
+    }
+    if (d.allergiesText !== undefined) {
+      const entries = d.allergiesText
+        ? [
+            {
+              ref: makeShortRef('HB-ALG'),
+              substance: d.allergiesText,
+              verificationState: d.allergiesVerificationState || 'CLINICIAN_RECORDED',
+              updatedAt: new Date().toISOString(),
+            },
+          ]
+        : [];
+      vals.push(JSON.stringify(entries));
+      fields.push(`allergy_entries = $${vals.length}::jsonb`, `allergies_updated_ts = NOW()`);
+    }
+    if (fields.length === 0) {
+      return res.json({ success: true, data: exists.rows[0] });
+    }
+    const updated = await pool.query(
+      `UPDATE person_registry SET ${fields.join(', ')} WHERE person_code = $1 RETURNING *`,
+      vals
+    );
+    res.json({ success: true, data: updated.rows[0] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+hmsRouter.post('/surgeries', requireClinician, async (req, res, next) => {
+  try {
+    if (!['PHYSICIAN', 'SPECIALIST'].includes(req.clinician.clinician_role)) {
+      return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Only physicians or specialists may record surgical events.' } });
+    }
+    const parsed = surgeryEventSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message || 'Invalid surgery details.' } });
+    }
+    const d = parsed.data;
+    const exists = await pool.query('SELECT 1 FROM person_registry WHERE person_code = $1', [d.personCode]);
+    if (exists.rowCount === 0) {
+      return res.status(404).json({ success: false, error: { code: 'PERSON_NOT_FOUND', message: 'Hospital B person not found.' } });
+    }
+    const encounterRef = await assertValidEncounterForPerson(d.encounterRef || null, d.personCode);
+    const surgeryRef = makeShortRef('HB-SURG');
+    const inserted = await pool.query(
+      `INSERT INTO surgical_events (
+        surgery_ref, person_code, encounter_ref, procedure_code, procedure_title,
+        performed_ts, major_flag, outcome_note, lead_surgeon, verification_state, recorded_ts
+      ) VALUES ($1,$2,$3,$4,$5,$6::date::timestamptz,$7,$8,$9,$10,NOW())
+      RETURNING *`,
+      [surgeryRef, d.personCode, encounterRef, d.procedureCode, d.procedureTitle, d.performedDate, Boolean(d.majorFlag), d.outcomeNote, req.clinician.display_name, d.verificationState]
+    );
+    res.status(201).json({ success: true, data: inserted.rows[0] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ============================================================================
+// HOSPITAL B EMERGENCY ACCESS WORKFLOW (AUTHORIZED PHYSICIANS/SPECIALISTS ONLY)
+// Clinician identity is taken strictly from verified server session req.clinician.
+// Central Swasthya ID enforces consent preference, role policy, 30-min session,
+// multi-hospital FHIR retrieval, notifications, and immutable auditing.
+// ============================================================================
+function requireEmergencyPhysician(req, res, next) {
+  if (!req.clinician || !['PHYSICIAN', 'SPECIALIST'].includes(req.clinician.clinician_role)) {
+    return res.status(403).json({
+      success: false,
+      error: {
+        code: 'ROLE_NOT_ALLOWED',
+        message: 'Only authenticated physicians or specialists are permitted to access the Emergency Access workflow.',
+      },
+    });
+  }
+  next();
+}
+
+function actorFromClinician(clinician) {
+  return {
+    doctorExternalId: String(clinician.account_uuid),
+    doctorUsername: clinician.email,
+    doctorName: clinician.display_name,
+    doctorRole: clinician.clinician_role,
+    department: clinician.unit_code,
+  };
+}
+
+hmsRouter.post('/emergency/lookup', requireClinician, requireEmergencyPhysician, async (req, res, next) => {
+  try {
+    const parsed = emgLookupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_SWASTHYA_ID', message: parsed.error.issues[0]?.message || 'Enter a valid Swasthya ID.' } });
+    }
+    const remote = await centralEmergencyLookup({
+      swasthyaId: parsed.data.swasthyaId,
+      actor: actorFromClinician(req.clinician),
+    });
+    res.status(remote.httpStatus || (remote.ok ? 200 : 502)).json({
+      success: remote.ok,
+      data: remote.ok ? remote.data : undefined,
+      error: !remote.ok ? { code: remote.code, message: remote.message } : undefined,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+hmsRouter.post('/emergency/requests', requireClinician, requireEmergencyPhysician, async (req, res, next) => {
+  try {
+    const parsed = emgRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: parsed.error.issues[0]?.message || 'Select an emergency reason and provide a justification.' } });
+    }
+    const remote = await centralEmergencyCreateRequest({
+      swasthyaId: parsed.data.swasthyaId,
+      reasonCode: parsed.data.reasonCode,
+      justification: parsed.data.justification,
+      actor: actorFromClinician(req.clinician),
+    });
+    res.status(remote.httpStatus || (remote.ok ? 201 : 502)).json({
+      success: remote.ok,
+      data: remote.ok ? remote.data : undefined,
+      error: !remote.ok ? { code: remote.code, message: remote.message } : undefined,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+hmsRouter.get('/emergency/sessions', requireClinician, requireEmergencyPhysician, async (req, res, next) => {
+  try {
+    const remote = await centralEmergencyListSessions({
+      actor: actorFromClinician(req.clinician),
+    });
+    res.status(remote.httpStatus || (remote.ok ? 200 : 502)).json({
+      success: remote.ok,
+      data: remote.ok ? remote.data : undefined,
+      error: !remote.ok ? { code: remote.code, message: remote.message } : undefined,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+hmsRouter.get('/emergency/sessions/:sessionId/profile', requireClinician, requireEmergencyPhysician, async (req, res, next) => {
+  try {
+    const remote = await centralEmergencyGetProfile(req.params.sessionId, {
+      actor: actorFromClinician(req.clinician),
+    });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.status(remote.httpStatus || (remote.ok ? 200 : 502)).json({
+      success: remote.ok,
+      data: remote.ok ? remote.data : undefined,
+      error: !remote.ok ? { code: remote.code, message: remote.message } : undefined,
+    });
   } catch (err) {
     next(err);
   }

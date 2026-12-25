@@ -11,11 +11,13 @@ import { ConnectedHospitalsPage } from './pages/patient/ConnectedHospitalsPage.j
 import { ShareQrPage } from './pages/patient/ShareQrPage.jsx';
 import { RequestsPage } from './pages/patient/RequestsPage.jsx';
 import { PatientHistoryPage } from './pages/patient/PatientHistoryPage.jsx';
+import { EmergencySettingsPage } from './pages/patient/EmergencySettingsPage.jsx';
 import { ProviderDashboard } from './pages/provider/ProviderDashboard.jsx';
 import { ScanQrPage } from './pages/provider/ScanQrPage.jsx';
 import { RequestAccessPage } from './pages/provider/RequestAccessPage.jsx';
 import { SessionRecordsPage } from './pages/provider/SessionRecordsPage.jsx';
 import { ProviderHistoryPage } from './pages/provider/ProviderHistoryPage.jsx';
+import { ProviderEmergencyPage } from './pages/provider/ProviderEmergencyPage.jsx';
 
 function ProtectedPortal({ role, children }) {
   const { session, loading } = useAuth();
@@ -47,12 +49,14 @@ export function AppRoutes() {
       <Route path="/patient/share" element={<ProtectedPortal role="PATIENT"><ShareQrPage /></ProtectedPortal>} />
       <Route path="/patient/requests" element={<ProtectedPortal role="PATIENT"><RequestsPage /></ProtectedPortal>} />
       <Route path="/patient/hospitals" element={<ProtectedPortal role="PATIENT"><ConnectedHospitalsPage /></ProtectedPortal>} />
+      <Route path="/patient/emergency" element={<ProtectedPortal role="PATIENT"><EmergencySettingsPage /></ProtectedPortal>} />
       <Route path="/patient/history" element={<ProtectedPortal role="PATIENT"><PatientHistoryPage /></ProtectedPortal>} />
 
       {/* Provider Portal */}
       <Route path="/provider" element={<ProtectedPortal role="PROVIDER"><ProviderDashboard /></ProtectedPortal>} />
       <Route path="/provider/scan" element={<ProtectedPortal role="PROVIDER"><ScanQrPage /></ProtectedPortal>} />
       <Route path="/provider/request" element={<ProtectedPortal role="PROVIDER"><RequestAccessPage /></ProtectedPortal>} />
+      <Route path="/provider/emergency" element={<ProtectedPortal role="PROVIDER"><ProviderEmergencyPage /></ProtectedPortal>} />
       <Route path="/provider/sessions/:id" element={<ProtectedPortal role="PROVIDER"><SessionRecordsPage /></ProtectedPortal>} />
       <Route path="/provider/history" element={<ProtectedPortal role="PROVIDER"><ProviderHistoryPage /></ProtectedPortal>} />
 

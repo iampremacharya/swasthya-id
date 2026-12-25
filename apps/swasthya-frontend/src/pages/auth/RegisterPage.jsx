@@ -15,6 +15,7 @@ export function RegisterPage() {
     phone: '+977-98',
     bloodGroup: 'O+',
     address: '',
+    emergencyAccessEnabled: false,
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -88,6 +89,44 @@ export function RegisterPage() {
               <input id="reg-addr" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
             </div>
           </div>
+
+          <div
+            style={{
+              border: '1px solid #e6e0ea',
+              borderRadius: 10,
+              padding: 12,
+              background: '#faf9fc',
+              marginBottom: 14,
+            }}
+          >
+            <div style={{ fontWeight: 700, fontSize: 13, color: '#24132f', marginBottom: 4 }}>
+              Emergency Access Preference (separate from regular sharing consent)
+            </div>
+            <p className="sw-muted" style={{ margin: '0 0 8px', fontSize: 12 }}>
+              Allow authorized doctors at trusted hospitals to view a limited 5-category emergency profile (Blood group, Known allergies, Current medications, Previous major surgeries, Critical conditions) for 30 minutes during emergencies. If Disabled, no doctor, contact, or admin override is allowed. You can change this later in Account Settings.
+            </p>
+            <div className="sw-row" style={{ gap: 14 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
+                <input
+                  type="radio"
+                  name="emergencyAccessEnabled"
+                  checked={!form.emergencyAccessEnabled}
+                  onChange={() => setForm({ ...form, emergencyAccessEnabled: false })}
+                />
+                <span><strong>Disabled</strong> (Recommended default)</span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
+                <input
+                  type="radio"
+                  name="emergencyAccessEnabled"
+                  checked={form.emergencyAccessEnabled}
+                  onChange={() => setForm({ ...form, emergencyAccessEnabled: true })}
+                />
+                <span><strong>Enabled</strong></span>
+              </label>
+            </div>
+          </div>
+
           <button type="submit" className="sw-btn sw-btn-primary" style={{ width: '100%' }} disabled={busy}>
             {busy ? 'Creating...' : 'Create Swasthya ID'}
           </button>

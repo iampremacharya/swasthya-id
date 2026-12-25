@@ -12,6 +12,11 @@ import { providerRouter } from './modules/providers/providerRoutes.js';
 import { sharingRouter } from './modules/sharing/sharingRoutes.js';
 import { auditRouter } from './modules/audit/auditRoutes.js';
 import { hospitalLinkRouter } from './modules/linking/hospitalLinkRoutes.js';
+import {
+  emergencyRouter,
+  hospitalEmergencyIntegrationRouter,
+  patientEmergencyRouter,
+} from './modules/emergency/emergencyRoutes.js';
 
 export function createApp() {
   const app = express();
@@ -76,9 +81,12 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/patients', patientRouter);
+  app.use('/api/patients/me', patientEmergencyRouter);
   app.use('/api/providers', providerRouter);
+  app.use('/api/emergency', emergencyRouter);
   app.use('/api/share-sessions', sharingRouter);
   app.use('/api/audit-logs', auditRouter);
+  app.use('/api/integrations/hospitals/emergency', hospitalEmergencyIntegrationRouter);
   app.use('/api/integrations/hospitals', hospitalLinkRouter);
 
   app.use(notFoundHandler);

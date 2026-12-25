@@ -354,3 +354,217 @@ export async function getRecordsBundle(personCode, { categories, dateFrom, dateT
     entry,
   };
 }
+
+function emergencyMeta(localRecordId, emergencyCategory, verificationStatus, lastUpdatedIso, sourceRef) {
+  return {
+    source: `urn:swasthya:hospital:${config.hospital.code}`,
+    lastUpdated: lastUpdatedIso || undefined,
+    tag: [
+      { system: 'urn:swasthya:hospital-code', code: config.hospital.code, display: config.hospital.name },
+      { system: 'urn:swasthya:local-record-id', code: localRecordId },
+      { system: 'urn:swasthya:emergency-category', code: emergencyCategory },
+      { system: 'urn:swasthya:verification-status', code: verificationStatus || 'UNVERIFIED' },
+      { system: 'urn:swasthya:source-ref', code: sourceRef || localRecordId },
+      { system: 'urn:swasthya:demo-status', code: 'synthetic', display: 'Synthetic MVP Demo Record' },
+    ],
+  };
+}
+
+const ALLERGY_FLAG_PATTERN = /(allerg|penicillin|sulfa|anaphylax|intoleran|rash_reported)/i;
+
+// Predefined Emergency Profile FHIR R4 Bundle (ONLY the 5 agreed categories).
+// Queries ONLY Hospital B's own database (swasthya_hospital_b).
+// Does NOT expose encounters, general test_results, diagnostic_studies, completed meds, or attachments.
+export async function getEmergencyProfileBundle(personCode, db = pool) {
+  const personRes = await db.query(
+    `SELECT person_code, abo_group, abo_updated_ts, abo_verification_state, abo_source_ref,
+            risk_flags, allergy_entries, allergies_updated_ts
+     FROM person_registry
+     WHERE person_code = $1`,
+    [personCode]
+  );
+  if (personRes.rowCount === 0) return null;
+  const p = personRes.rows[0];
+  const entry = [];
+
+  // 1. Blood group (only if recorded; never invent)
+  const abo = String(p.abo_group || '').trim();
+  if (abo && abo.toLowerCase() !== 'unknown') {
+    const updatedIso = p.abo_updated_ts ? new Date(p.abo_updated_ts).toISOString() : null;
+    const verif = p.abo_verification_state || 'UNVERIFIED';
+    const srcRef = p.abo_source_ref || `person_registry:${p.person_code}#abo_group`;
+    entry.push({
+      fullUrl: `urn:swasthya:${config.hospital.code}:Observation:ABO-${p.person_code}`,
+      resource: {
+        resourceType: 'Observation',
+        id: `ABO-${p.person_code}`,
+        meta: emergencyMeta(`ABO-${p.person_code}`, 'BLOOD_GROUP', verif, updatedIso, srcRef),
+        status: verif === 'LAB_VERIFIED' ? 'final' : 'preliminary',
+        code: {
+          coding: [{ system: 'http://loinc.org', code: '882-1', display: 'ABO and Rh group [Type] in Blood' }],
+          text: 'Blood Group',
+        },
+        subject: { reference: `Patient/${p.person_code}` },
+        effectiveDateTime: updatedIso || undefined,
+        valueString: abo,
+      },
+    });
+  }
+
+  // 2. Known allergies (structured allergy_entries first; fallback to explicit allergy flags in risk_flags marked SELF_REPORTED)
+  const structuredAllergies = Array.isArray(p.allergy_entries) ? p.allergy_entries : [];
+  if (structuredAllergies.length > 0) {
+    for (let idx = 0; idx < structuredAllergies.length; idx += 1) {
+      const a = structuredAllergies[idx] || {};
+      const label = [a.substance, a.reaction ? `(${a.reaction})` : ''].filter(Boolean).join(' ').trim();
+      if (!label) continue;
+      const aRef = a.ref || `ALG-${p.person_code}-${idx + 1}`;
+      const aVerif = a.verificationState || 'SELF_REPORTED';
+      const aUpdated = a.updatedAt ? new Date(a.updatedAt).toISOString() : (p.allergies_updated_ts ? new Date(p.allergies_updated_ts).toISOString() : null);
+      entry.push({
+        fullUrl: `urn:swasthya:${config.hospital.code}:AllergyIntolerance:${aRef}`,
+        resource: {
+          resourceType: 'AllergyIntolerance',
+          id: aRef,
+          meta: emergencyMeta(aRef, 'ALLERGIES', aVerif, aUpdated, `person_registry:${p.person_code}#allergy_entries:${aRef}`),
+          clinicalStatus: { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical', code: 'active' }] },
+          verificationStatus: {
+            coding: [{ code: aVerif === 'LAB_VERIFIED' || aVerif === 'CLINICIAN_RECORDED' ? 'confirmed' : 'unconfirmed' }],
+          },
+          code: { text: label },
+          patient: { reference: `Patient/${p.person_code}` },
+          recordedDate: aUpdated || undefined,
+        },
+      });
+    }
+  } else if (Array.isArray(p.risk_flags)) {
+    const allergyFlags = p.risk_flags.filter((f) => typeof f === 'string' && ALLERGY_FLAG_PATTERN.test(f));
+    for (let idx = 0; idx < allergyFlags.length; idx += 1) {
+      const readable = allergyFlags[idx].replace(/_/g, ' ');
+      const aRef = `FLAG-${p.person_code}-${idx + 1}`;
+      const aUpdated = p.allergies_updated_ts ? new Date(p.allergies_updated_ts).toISOString() : null;
+      entry.push({
+        fullUrl: `urn:swasthya:${config.hospital.code}:AllergyIntolerance:${aRef}`,
+        resource: {
+          resourceType: 'AllergyIntolerance',
+          id: aRef,
+          meta: emergencyMeta(aRef, 'ALLERGIES', 'SELF_REPORTED', aUpdated, `person_registry:${p.person_code}#risk_flags`),
+          clinicalStatus: { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical', code: 'active' }] },
+          verificationStatus: { coding: [{ code: 'unconfirmed' }] },
+          code: { text: readable },
+          patient: { reference: `Patient/${p.person_code}` },
+          recordedDate: aUpdated || undefined,
+        },
+      });
+    }
+  }
+
+  // 3. Current medications (ACTIVE orders only)
+  const medsRes = await db.query(
+    `SELECT order_ref, med_code, medication_label, dose_value, dose_unit, schedule_code,
+            ordered_ts, updated_ts, ordering_physician, verification_state
+     FROM medication_orders
+     WHERE person_code = $1 AND order_state = 'active'
+     ORDER BY COALESCE(updated_ts, ordered_ts) DESC`,
+    [personCode]
+  );
+  for (const m of medsRes.rows) {
+    const updatedIso = new Date(m.updated_ts || m.ordered_ts).toISOString();
+    const verif = m.verification_state || 'CLINICIAN_RECORDED';
+    entry.push({
+      fullUrl: `urn:swasthya:${config.hospital.code}:MedicationStatement:${m.order_ref}`,
+      resource: {
+        resourceType: 'MedicationStatement',
+        id: m.order_ref,
+        meta: emergencyMeta(m.order_ref, 'CURRENT_MEDICATIONS', verif, updatedIso, `medication_orders:${m.order_ref}`),
+        status: 'active',
+        medicationCodeableConcept: {
+          coding: [{ system: 'urn:swasthya:synthetic:hospital-b-med', code: m.med_code, display: m.medication_label }],
+          text: m.medication_label,
+        },
+        subject: { reference: `Patient/${personCode}` },
+        effectiveDateTime: updatedIso,
+        informationSource: { display: m.ordering_physician },
+        dosage: [{ text: `${m.dose_value} ${m.dose_unit} · ${m.schedule_code}` }],
+      },
+    });
+  }
+
+  // 4. Previous major surgeries (major_flag = TRUE ONLY)
+  const surgRes = await db.query(
+    `SELECT surgery_ref, procedure_code, procedure_title, performed_ts, lead_surgeon, verification_state, recorded_ts
+     FROM surgical_events
+     WHERE person_code = $1 AND major_flag = TRUE
+     ORDER BY performed_ts DESC, recorded_ts DESC`,
+    [personCode]
+  );
+  for (const s of surgRes.rows) {
+    const performedIso = new Date(s.performed_ts).toISOString();
+    const updatedIso = new Date(s.recorded_ts).toISOString();
+    const verif = s.verification_state || 'CLINICIAN_RECORDED';
+    entry.push({
+      fullUrl: `urn:swasthya:${config.hospital.code}:Procedure:${s.surgery_ref}`,
+      resource: {
+        resourceType: 'Procedure',
+        id: s.surgery_ref,
+        meta: emergencyMeta(s.surgery_ref, 'PREVIOUS_MAJOR_SURGERIES', verif, updatedIso, `surgical_events:${s.surgery_ref}`),
+        status: 'completed',
+        code: {
+          coding: [{ system: 'urn:swasthya:synthetic:hospital-b-proc', code: s.procedure_code, display: s.procedure_title }],
+          text: s.procedure_title,
+        },
+        subject: { reference: `Patient/${personCode}` },
+        performedDateTime: performedIso,
+        performer: [{ actor: { display: s.lead_surgeon } }],
+      },
+    });
+  }
+
+  // 5. Critical medical conditions (active AND criticality_level = 'CRITICAL')
+  const condRes = await db.query(
+    `SELECT condition_ref, icd_synthetic_code, label, verification_state, lifecycle_state, onset_date, updated_ts, authored_by
+     FROM conditions
+     WHERE person_code = $1
+       AND lifecycle_state IN ('active', 'recurrence')
+       AND criticality_level = 'CRITICAL'
+     ORDER BY COALESCE(updated_ts, onset_date::timestamptz) DESC`,
+    [personCode]
+  );
+  for (const c of condRes.rows) {
+    const onsetStr = c.onset_date instanceof Date ? c.onset_date.toISOString().slice(0, 10) : String(c.onset_date).slice(0, 10);
+    const updatedIso = c.updated_ts ? new Date(c.updated_ts).toISOString() : `${onsetStr}T00:00:00.000Z`;
+    const verif = c.verification_state === 'confirmed' ? 'CLINICIAN_RECORDED' : 'UNVERIFIED';
+    entry.push({
+      fullUrl: `urn:swasthya:${config.hospital.code}:Condition:${c.condition_ref}`,
+      resource: {
+        resourceType: 'Condition',
+        id: c.condition_ref,
+        meta: emergencyMeta(c.condition_ref, 'CRITICAL_MEDICAL_CONDITIONS', verif, updatedIso, `conditions:${c.condition_ref}`),
+        clinicalStatus: { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/condition-clinical', code: c.lifecycle_state }] },
+        severity: { text: 'CRITICAL' },
+        code: {
+          coding: [{ system: 'urn:swasthya:synthetic:hospital-b-cond', code: c.icd_synthetic_code, display: c.label }],
+          text: c.label,
+        },
+        subject: { reference: `Patient/${personCode}` },
+        onsetDateTime: `${onsetStr}T00:00:00.000Z`,
+        recorder: { display: c.authored_by },
+      },
+    });
+  }
+
+  return {
+    resourceType: 'Bundle',
+    type: 'collection',
+    timestamp: new Date().toISOString(),
+    total: entry.length,
+    meta: {
+      profile: ['urn:swasthya:profile:emergency-v1'],
+      tag: [
+        { system: 'urn:swasthya:hospital-code', code: config.hospital.code, display: config.hospital.name },
+        { system: 'urn:swasthya:conformance', code: 'emergency-profile-r4-subset-v1' },
+      ],
+    },
+    entry,
+  };
+}

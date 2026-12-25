@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Building2, ClipboardCheck, FileHeart, QrCode, ShieldCheck } from 'lucide-react';
+import { Bell, Building2, ClipboardCheck, FileHeart, QrCode, ShieldCheck, Siren } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth.jsx';
 import { api, formatDate, formatDateTime, statusBadgeClass } from '../../services/api.js';
 
@@ -49,6 +49,9 @@ export function PatientDashboard() {
           </Link>
           <Link to="/patient/wallet" className="sw-btn sw-btn-ghost">
             <FileHeart size={16} /> Open Wallet
+          </Link>
+          <Link to="/patient/emergency" className="sw-btn sw-btn-ghost">
+            <Siren size={16} /> Emergency: {profile?.emergencyAccessEnabled ? 'ON' : 'OFF'}
           </Link>
         </div>
       </div>

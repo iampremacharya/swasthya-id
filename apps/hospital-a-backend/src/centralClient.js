@@ -93,3 +93,70 @@ export async function fetchCentralLinkStatus(requestId) {
     clearTimeout(timer);
   }
 }
+
+async function centralEmergencyRequest(path, { method = 'GET', body = undefined, timeoutMs = undefined } = {}) {
+  if (!config.central.linkApiKey) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      code: 'CENTRAL_KEY_MISSING',
+      message: 'Hospital A central integration API key is not configured.',
+    };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs || Math.max(config.central.timeoutMs, 8000));
+  try {
+    const res = await fetch(`${config.central.baseUrl}${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Hospital-Code': config.hospital.code,
+        'X-Hospital-Api-Key': config.central.linkApiKey,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        httpStatus: res.status,
+        code: payload?.error?.code || 'CENTRAL_ERROR',
+        message: payload?.error?.message || `Central Swasthya ID rejected request (HTTP ${res.status}).`,
+        details: payload?.error?.details,
+      };
+    }
+    return { ok: true, httpStatus: res.status, data: payload.data };
+  } catch (err) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      code: err?.name === 'AbortError' ? 'CENTRAL_TIMEOUT' : 'CENTRAL_UNAVAILABLE',
+      message:
+        err?.name === 'AbortError'
+          ? 'Central Swasthya ID platform timed out.'
+          : 'Central Swasthya ID platform is currently unreachable.',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function centralEmergencyLookup(payload) {
+  return centralEmergencyRequest('/api/integrations/hospitals/emergency/lookup', { method: 'POST', body: payload });
+}
+
+export function centralEmergencyCreateRequest(payload) {
+  return centralEmergencyRequest('/api/integrations/hospitals/emergency/requests', { method: 'POST', body: payload });
+}
+
+export function centralEmergencyListSessions(payload) {
+  return centralEmergencyRequest('/api/integrations/hospitals/emergency/sessions/list', { method: 'POST', body: payload });
+}
+
+export function centralEmergencyGetProfile(sessionId, payload) {
+  return centralEmergencyRequest(
+    `/api/integrations/hospitals/emergency/sessions/${encodeURIComponent(sessionId)}/profile`,
+    { method: 'POST', body: payload, timeoutMs: 12000 }
+  );
+}
