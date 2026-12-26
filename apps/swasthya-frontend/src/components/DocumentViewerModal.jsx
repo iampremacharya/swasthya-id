@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Download, ExternalLink, ShieldAlert, X } from 'lucide-react';
+import {
+  Building2,
+  Download,
+  ExternalLink,
+  FileText,
+  Image as ImageIcon,
+  RotateCcw,
+  ShieldAlert,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { useI18n } from '../i18n/index.jsx';
 
 export function DocumentViewerModal({ record, documentUrl, onClose }) {
@@ -7,10 +18,24 @@ export function DocumentViewerModal({ record, documentUrl, onClose }) {
   const [statusError, setStatusError] = useState('');
   const [loading, setLoading] = useState(true);
   const [objectUrl, setObjectUrl] = useState(null);
+  const [zoom, setZoom] = useState(1);
 
   const isPdf = record?.document?.mimeType === 'application/pdf';
   const downloadUrl = `${documentUrl}${documentUrl.includes('?') ? '&' : '?'}download=1`;
   const hospName = record?.sourceHospital?.name || '';
+
+  useEffect(() => {
+    setZoom(1);
+  }, [documentUrl]);
+
+  useEffect(() => {
+    if (!record) return undefined;
+    function onKeyDown(e) {
+      if (e.key === 'Escape') onClose();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [record, onClose]);
 
   useEffect(() => {
     let active = true;
@@ -59,11 +84,20 @@ export function DocumentViewerModal({ record, documentUrl, onClose }) {
   if (!record) return null;
 
   return (
-    <div className="sw-modal-backdrop" onClick={onClose}>
-      <div className="sw-modal" style={{ maxWidth: 920 }} onClick={(e) => e.stopPropagation()}>
-        <div className="sw-between" style={{ marginBottom: 12 }}>
+    <div className="sw-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="sw-doc-title">
+      <div className="sw-modal" style={{ maxWidth: 940 }} onClick={(e) => e.stopPropagation()}>
+        <div className="sw-between" style={{ marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid #e4dde9' }}>
           <div style={{ flex: 1, minWidth: 220 }}>
-            <h2 style={{ fontSize: 19 }}>{record.display}</h2>
+            <div className="sw-row" style={{ gap: 6, marginBottom: 6 }}>
+              <span className={`sw-badge ${isPdf ? 'sw-badge-plum' : 'sw-badge-mint'}`}>
+                {isPdf ? <FileText size={12} /> : <ImageIcon size={12} />}
+                {isPdf ? t('documentViewer.pdfBadge') : t('documentViewer.imageBadge')}
+              </span>
+              {record.document?.docCategory && (
+                <span className="sw-badge sw-badge-neutral">{record.document.docCategory}</span>
+              )}
+            </div>
+            <h2 id="sw-doc-title" style={{ fontSize: 19 }}>{record.display}</h2>
             <div className="sw-row sw-muted" style={{ marginTop: 4, gap: 10 }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <Building2 size={12} /> {t('documentViewer.originatingHospital')} <strong>{record.sourceHospital?.name}</strong>
@@ -78,7 +112,43 @@ export function DocumentViewerModal({ record, documentUrl, onClose }) {
               </div>
             )}
           </div>
+
           <div className="sw-row">
+            {!statusError && objectUrl && !isPdf && (
+              <div className="sw-row" style={{ gap: 4 }}>
+                <button
+                  type="button"
+                  className="sw-btn sw-btn-ghost sw-btn-sm"
+                  onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+                  aria-label={t('documentViewer.zoomOut')}
+                  title={t('documentViewer.zoomOut')}
+                >
+                  <ZoomOut size={14} />
+                </button>
+                <span className="sw-muted" style={{ fontWeight: 700, minWidth: 40, textAlign: 'center' }}>
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  className="sw-btn sw-btn-ghost sw-btn-sm"
+                  onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
+                  aria-label={t('documentViewer.zoomIn')}
+                  title={t('documentViewer.zoomIn')}
+                >
+                  <ZoomIn size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="sw-btn sw-btn-ghost sw-btn-sm"
+                  onClick={() => setZoom(1)}
+                  aria-label={t('documentViewer.resetZoom')}
+                  title={t('documentViewer.resetZoom')}
+                >
+                  <RotateCcw size={13} />
+                </button>
+              </div>
+            )}
+
             {!statusError && objectUrl && (
               <>
                 <a className="sw-btn sw-btn-ghost sw-btn-sm" href={objectUrl} target="_blank" rel="noreferrer">
@@ -115,24 +185,25 @@ export function DocumentViewerModal({ record, documentUrl, onClose }) {
           </div>
         ) : loading ? (
           <div className="sw-card sw-empty">{t('documentViewer.loadingFile', { hospital: record.sourceHospital?.name || '' })}</div>
-        ) : isPdf ? (
-          <iframe
-            title={record.display}
-            src={objectUrl}
-            style={{ width: '100%', height: 540, border: '1px solid #e6e0ea', borderRadius: 10, background: '#faf9fc' }}
-          />
         ) : (
-          <div style={{ textAlign: 'center', background: '#faf9fc', border: '1px solid #e6e0ea', borderRadius: 10, padding: 14 }}>
-            <img
-              src={objectUrl}
-              alt={record.display}
-              style={{ maxWidth: '100%', maxHeight: 540, borderRadius: 6 }}
-            />
+          <div className="sw-doc-stage">
+            {isPdf ? (
+              <iframe title={record.display} src={objectUrl} className="sw-doc-iframe" />
+            ) : (
+              <div className="sw-doc-img-scroll">
+                <img
+                  src={objectUrl}
+                  alt={record.display}
+                  className="sw-doc-img"
+                  style={{ transform: `scale(${zoom})` }}
+                />
+              </div>
+            )}
           </div>
         )}
 
         {record.summary && (
-          <div className="sw-muted" style={{ marginTop: 10 }}>
+          <div className="sw-muted" style={{ marginTop: 12 }}>
             <strong>{t('documentViewer.description')}</strong> {record.summary}
           </div>
         )}

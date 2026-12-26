@@ -222,6 +222,14 @@ export function EmergencySettingsPage() {
         <p className="sw-muted" style={{ margin: '4px 0 0' }}>{t('emergencySettings.subtitle')}</p>
       </div>
 
+      <div className="sw-alert sw-alert-info">
+        <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+        <div>
+          <strong>{t('emergencySettings.distinctionTitle')}</strong>
+          <div style={{ marginTop: 2 }}>{t('emergencySettings.distinctionBody')}</div>
+        </div>
+      </div>
+
       {error && <div className="sw-alert sw-alert-danger">{error}</div>}
       {notice && <div className="sw-alert sw-alert-ok">{notice}</div>}
 

@@ -63,32 +63,62 @@ export function PortalLayout({ mode, children }) {
         <div className="sw-row" style={{ gap: 8 }}>
           <LanguageSwitcher variant="dark" compact />
           <button
+            type="button"
             className="sw-btn sw-btn-outline-light sw-btn-sm"
             onClick={() => setMenuOpen((o) => !o)}
             aria-label={t('app.toggleMenu')}
+            aria-expanded={menuOpen}
           >
             {menuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
         </div>
       </div>
 
+      {menuOpen && (
+        <div
+          className="sw-drawer-backdrop"
+          onClick={() => setMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       <div className="sw-shell">
         <aside className={`sw-sidebar ${isProvider ? 'provider' : ''} ${menuOpen ? 'open' : ''}`}>
           <div style={{ padding: '6px 8px 10px', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="sw-logo-mark" style={{ background: isProvider ? 'rgba(98,201,180,0.2)' : '#24132f', color: '#62c9b4' }}>
+            <span
+              className="sw-logo-mark"
+              style={{
+                background: isProvider ? 'rgba(98,201,180,0.2)' : '#24132f',
+                color: '#62c9b4',
+              }}
+            >
               <Shield size={19} />
             </span>
             <div>
-              <div style={{ fontWeight: 800, fontFamily: 'Plus Jakarta Sans, sans-serif', fontSize: 16, color: isProvider ? '#fff' : '#24132f' }}>
+              <div
+                style={{
+                  fontWeight: 800,
+                  fontFamily: 'Plus Jakarta Sans, Inter, Noto Sans Devanagari, sans-serif',
+                  fontSize: 16,
+                  color: isProvider ? '#ffffff' : '#24132f',
+                }}
+              >
                 {t('app.brand')}
               </div>
-              <div style={{ fontSize: 11, color: isProvider ? '#b5e9d9' : '#704a83', fontWeight: 600 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: isProvider ? '#b5e9d9' : '#704a83',
+                  fontWeight: 700,
+                  letterSpacing: '0.04em',
+                }}
+              >
                 {isProvider ? t('app.providerPortalTag') : t('app.patientPortalTag')}
               </div>
             </div>
           </div>
 
-          <div style={{ padding: '0 8px 10px' }}>
+          <div style={{ padding: '0 6px 10px' }}>
             <LanguageSwitcher variant={isProvider ? 'dark' : 'light'} />
           </div>
 
@@ -112,19 +142,21 @@ export function PortalLayout({ mode, children }) {
               marginTop: 'auto',
               padding: 12,
               borderRadius: 12,
-              background: isProvider ? 'rgba(255,255,255,0.06)' : '#f4eef8',
+              background: isProvider ? 'rgba(255,255,255,0.08)' : '#f4eef8',
+              border: isProvider ? '1px solid rgba(255,255,255,0.12)' : '1px solid #e4dde9',
               fontSize: 12,
             }}
           >
-            <div style={{ fontWeight: 700, color: isProvider ? '#fff' : '#24132f' }}>
+            <div style={{ fontWeight: 700, color: isProvider ? '#ffffff' : '#24132f' }}>
               {session?.profile?.fullName || session?.user?.email}
             </div>
-            <div style={{ opacity: 0.78, marginTop: 2 }}>
+            <div style={{ opacity: 0.84, marginTop: 2 }}>
               {isProvider
                 ? session?.profile?.hospital?.name
                 : t('app.swasthyaIdLabel', { id: session?.profile?.swasthyaId || '' })}
             </div>
             <button
+              type="button"
               className={`sw-btn sw-btn-sm ${isProvider ? 'sw-btn-outline-light' : 'sw-btn-ghost'}`}
               style={{ width: '100%', marginTop: 10 }}
               onClick={handleLogout}

@@ -35,12 +35,16 @@ export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocume
           <div
             key={rec.id}
             className="sw-card"
-            style={{ padding: 16, cursor: onSelect ? 'pointer' : 'default' }}
+            style={{
+              padding: '16px 18px',
+              cursor: onSelect ? 'pointer' : 'default',
+              borderLeft: srcCode === 'hospital-a' ? '4px solid #62c9b4' : srcCode === 'hospital-b' ? '4px solid #d49428' : '4px solid #49265c',
+            }}
             onClick={() => onSelect && onSelect(rec)}
           >
             <div className="sw-between">
               <div style={{ flex: 1, minWidth: 220 }}>
-                <div className="sw-row" style={{ marginBottom: 6 }}>
+                <div className="sw-row" style={{ marginBottom: 7, gap: 6 }}>
                   <span className={`sw-badge ${src.badgeClass}`}>
                     <Building2 size={11} /> {shortLabel}: {hospLabel}
                   </span>
@@ -52,8 +56,10 @@ export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocume
                     </span>
                   )}
                 </div>
+
                 <div style={{ fontSize: 15.5, fontWeight: 700, color: '#24132f' }}>{rec.display}</div>
-                {rec.summary && <div style={{ fontSize: 13, color: '#625b6b', marginTop: 4 }}>{rec.summary}</div>}
+                {rec.summary && <div style={{ fontSize: 13, color: '#5c5566', marginTop: 4 }}>{rec.summary}</div>}
+
                 <div className="sw-row sw-muted" style={{ marginTop: 8, gap: 14 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <Calendar size={12} /> {formatDate(rec.effectiveDate)}
@@ -63,9 +69,10 @@ export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocume
                   {rec.performer && <span>{t('recordList.by')} {rec.performer}</span>}
                 </div>
               </div>
-              <div style={{ textAlign: 'right' }}>
+
+              <div style={{ textAlign: 'right', minWidth: 120 }}>
                 {rec.value && (
-                  <div style={{ fontSize: 17, fontWeight: 700, color: '#49265c' }}>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: '#49265c' }}>
                     {rec.value} {rec.unit || ''}
                   </div>
                 )}
@@ -91,6 +98,8 @@ export function RecordList({ records, onSelect, documentUrlBuilder, onOpenDocume
                     <a
                       className="sw-btn sw-btn-ghost sw-btn-sm"
                       href={`${docUrl}${docUrl.includes('?') ? '&' : '?'}download=1`}
+                      title={t('documentViewer.download')}
+                      aria-label={t('documentViewer.download')}
                     >
                       <Download size={13} />
                     </a>
@@ -110,7 +119,7 @@ export function SourceStatusBanner({ sourcesStatus, partialFailure, warnings, on
   const { t, locale } = useI18n();
   if (!sourcesStatus || sourcesStatus.length === 0) return null;
   return (
-    <div className="sw-stack" style={{ gap: 10, marginBottom: 16 }}>
+    <div className="sw-stack" style={{ gap: 10, marginBottom: 4 }}>
       {partialFailure && (
         <div className="sw-alert sw-alert-warn" role="alert">
           <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 2 }} />

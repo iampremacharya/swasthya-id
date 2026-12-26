@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, RefreshCw, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Plus, RefreshCw, Search, X } from 'lucide-react';
 import { DocumentViewerModal } from '../../components/DocumentViewerModal.jsx';
 import { RecordList, SourceStatusBanner } from '../../components/RecordList.jsx';
 import { useI18n } from '../../i18n/index.jsx';
@@ -14,6 +14,7 @@ export function HealthWalletPage() {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [viewerDoc, setViewerDoc] = useState(null);
   const [showAdd, setShowAdd] = useState(false);
@@ -54,19 +55,44 @@ export function HealthWalletPage() {
     }
   }
 
+  const allRecords = data?.records || [];
+  const visibleRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allRecords;
+    return allRecords.filter((rec) => {
+      const haystack = [
+        rec.display,
+        rec.summary,
+        rec.performer,
+        rec.sourceRecordId,
+        rec.sourceHospital?.name,
+        rec.category,
+        rec.resourceType,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [allRecords, searchQuery]);
+
   const buildPatientDocUrl = (rec) =>
     `/api/patients/me/documents/${encodeURIComponent(rec.sourceHospital.code)}/${encodeURIComponent(rec.document.docId)}/content`;
 
+  const hasFilters = Boolean(sourceFilter || categoryFilter || dateFrom || dateTo || searchQuery);
+
   return (
     <div className="sw-stack">
-      <div className="sw-between">
+      <div className="sw-page-header">
         <div>
-          <h1 style={{ fontSize: 25 }}>{t('wallet.title')}</h1>
+          <h1>{t('wallet.title')}</h1>
           <p className="sw-muted" style={{ margin: '4px 0 0' }}>{t('wallet.subtitle')}</p>
         </div>
         <div className="sw-row">
-          <button className="sw-btn sw-btn-ghost sw-btn-sm" onClick={load}><RefreshCw size={14} /> {t('common.refresh')}</button>
-          <button className="sw-btn sw-btn-primary sw-btn-sm" onClick={() => setShowAdd((v) => !v)}>
+          <button type="button" className="sw-btn sw-btn-ghost sw-btn-sm" onClick={load}>
+            <RefreshCw size={14} /> {t('common.refresh')}
+          </button>
+          <button type="button" className="sw-btn sw-btn-primary sw-btn-sm" onClick={() => setShowAdd((v) => !v)}>
             <Plus size={14} /> {t('wallet.addSelfLog')}
           </button>
         </div>
@@ -107,34 +133,84 @@ export function HealthWalletPage() {
         </form>
       )}
 
-      <div className="sw-card">
-        <div className="sw-row">
-          <div style={{ minWidth: 190, flex: 1 }}>
-            <label className="sw-muted" htmlFor="wf-src" style={{ display: 'block', marginBottom: 4 }}>{t('wallet.hospitalSource')}</label>
-            <select id="wf-src" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #e6e0ea', width: '100%' }}>
-              <option value="">{t('wallet.allSources')}</option>
-              {Object.keys(SOURCE_META).map((k) => <option key={k} value={k}>{t(`sources.${k}.label`)}</option>)}
-            </select>
+      <div className="sw-card sw-stack" style={{ gap: 12 }}>
+        <div className="sw-grid-2" style={{ gap: 12 }}>
+          <div className="sw-field" style={{ marginBottom: 0 }}>
+            <label htmlFor="wf-search">{t('wallet.searchLabel')}</label>
+            <div className="sw-input-wrap">
+              <input
+                id="wf-search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('wallet.searchPlaceholder')}
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  className="sw-input-icon-btn"
+                  onClick={() => setSearchQuery('')}
+                  aria-label={t('common.clear')}
+                >
+                  <X size={14} />
+                </button>
+              ) : (
+                <span className="sw-input-icon-btn" style={{ pointerEvents: 'none' }} aria-hidden="true">
+                  <Search size={14} />
+                </span>
+              )}
+            </div>
           </div>
-          <div style={{ minWidth: 210, flex: 1 }}>
-            <label className="sw-muted" htmlFor="wf-cat" style={{ display: 'block', marginBottom: 4 }}>{t('wallet.recordCategory')}</label>
-            <select id="wf-cat" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #e6e0ea', width: '100%' }}>
-              <option value="">{t('wallet.allCategories')}</option>
-              {CATEGORY_OPTIONS.map((c) => <option key={c.code} value={c.code}>{t(`categories.${c.code}`)}</option>)}
-            </select>
+
+          <div className="sw-grid-2" style={{ gap: 10 }}>
+            <div className="sw-field" style={{ marginBottom: 0 }}>
+              <label htmlFor="wf-src">{t('wallet.hospitalSource')}</label>
+              <select id="wf-src" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
+                <option value="">{t('wallet.allSources')}</option>
+                {Object.keys(SOURCE_META).map((k) => <option key={k} value={k}>{t(`sources.${k}.label`)}</option>)}
+              </select>
+            </div>
+            <div className="sw-field" style={{ marginBottom: 0 }}>
+              <label htmlFor="wf-cat">{t('wallet.recordCategory')}</label>
+              <select id="wf-cat" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                <option value="">{t('wallet.allCategories')}</option>
+                {CATEGORY_OPTIONS.map((c) => <option key={c.code} value={c.code}>{t(`categories.${c.code}`)}</option>)}
+              </select>
+            </div>
           </div>
-          <div style={{ minWidth: 150 }}>
-            <label className="sw-muted" htmlFor="wf-from" style={{ display: 'block', marginBottom: 4 }}>{t('wallet.dateFrom')}</label>
-            <input id="wf-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #e6e0ea', width: '100%' }} />
+        </div>
+
+        <div className="sw-between" style={{ alignItems: 'flex-end' }}>
+          <div className="sw-row">
+            <div className="sw-field" style={{ marginBottom: 0, minWidth: 155 }}>
+              <label htmlFor="wf-from">{t('wallet.dateFrom')}</label>
+              <input id="wf-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+            </div>
+            <div className="sw-field" style={{ marginBottom: 0, minWidth: 155 }}>
+              <label htmlFor="wf-to">{t('wallet.dateTo')}</label>
+              <input id="wf-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+            </div>
+            {hasFilters && (
+              <button
+                type="button"
+                className="sw-btn sw-btn-ghost sw-btn-sm"
+                style={{ marginTop: 22 }}
+                onClick={() => {
+                  setSourceFilter('');
+                  setCategoryFilter('');
+                  setDateFrom('');
+                  setDateTo('');
+                  setSearchQuery('');
+                }}
+              >
+                {t('common.clear')}
+              </button>
+            )}
           </div>
-          <div style={{ minWidth: 150 }}>
-            <label className="sw-muted" htmlFor="wf-to" style={{ display: 'block', marginBottom: 4 }}>{t('wallet.dateTo')}</label>
-            <input id="wf-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #e6e0ea', width: '100%' }} />
-          </div>
-          {(sourceFilter || categoryFilter || dateFrom || dateTo) && (
-            <button type="button" className="sw-btn sw-btn-ghost sw-btn-sm" style={{ marginTop: 18 }} onClick={() => { setSourceFilter(''); setCategoryFilter(''); setDateFrom(''); setDateTo(''); }}>
-              {t('common.clear')}
-            </button>
+
+          {!loading && data && (
+            <div className="sw-muted" style={{ fontWeight: 600 }}>
+              {t('wallet.showingCount', { shown: visibleRecords.length, total: allRecords.length })}
+            </div>
           )}
         </div>
       </div>
@@ -152,7 +228,7 @@ export function HealthWalletPage() {
         <div className="sw-card">{t('wallet.loadingRecords')}</div>
       ) : (
         <RecordList
-          records={data?.records || []}
+          records={visibleRecords}
           onSelect={(rec) => {
             if (rec.resourceType === 'DocumentReference' && rec.document?.docId) {
               setViewerDoc({ record: rec, url: buildPatientDocUrl(rec) });
@@ -166,11 +242,13 @@ export function HealthWalletPage() {
       )}
 
       {selectedRecord && (
-        <div className="sw-modal-backdrop" onClick={() => setSelectedRecord(null)}>
+        <div className="sw-modal-backdrop" onClick={() => setSelectedRecord(null)} role="dialog" aria-modal="true">
           <div className="sw-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="sw-between" style={{ marginBottom: 12 }}>
+            <div className="sw-between" style={{ marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid #e4dde9' }}>
               <h2 style={{ fontSize: 19 }}>{selectedRecord.display}</h2>
-              <button className="sw-btn sw-btn-ghost sw-btn-sm" onClick={() => setSelectedRecord(null)}><X size={16} /></button>
+              <button type="button" className="sw-btn sw-btn-ghost sw-btn-sm" onClick={() => setSelectedRecord(null)} aria-label={t('common.close')}>
+                <X size={16} />
+              </button>
             </div>
             <div className="sw-stack" style={{ gap: 8, fontSize: 13.5 }}>
               <div><strong>{t('wallet.detailSourceOrg')}</strong> {selectedRecord.sourceHospital?.name} (<code>{selectedRecord.sourceHospital?.code}</code>)</div>

@@ -83,7 +83,7 @@ export function SessionRecordsPage() {
 
   return (
     <div className="sw-stack">
-      <div className="sw-between">
+      <div className="sw-page-header">
         <div>
           <Link to="/provider" className="sw-muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 6 }}>
             <ArrowLeft size={14} /> {t('common.backToProviderDashboard')}
@@ -94,7 +94,7 @@ export function SessionRecordsPage() {
               {session.initiationType === 'PATIENT_QR' ? t('sessionRecords.flowA') : t('sessionRecords.flowB')}
             </span>
           </div>
-          <h1 style={{ fontSize: 24 }}>{session.patient?.fullName}</h1>
+          <h1>{session.patient?.fullName}</h1>
           <div className="sw-muted">
             {t('sessionRecords.swasthyaId')} <code>{session.patient?.swasthyaId}</code> · {t('sessionRecords.purpose')} {session.purpose}
           </div>
@@ -102,6 +102,7 @@ export function SessionRecordsPage() {
 
         <div className="sw-row">
           <button
+            type="button"
             className="sw-btn sw-btn-ghost sw-btn-sm"
             onClick={async () => {
               const s = await loadSession();
@@ -121,7 +122,7 @@ export function SessionRecordsPage() {
           <span className={`sw-step ${stepState('AUTHORIZED')}`}>{t('sessionRecords.step3')}</span>
         </div>
 
-        <div style={{ fontSize: 13, marginTop: 10 }}>
+        <div style={{ fontSize: 13, marginTop: 12, padding: 12, borderRadius: 10, background: '#faf9fc', border: '1px solid #e4dde9' }}>
           <div>
             <strong>{t('sessionRecords.requestedSources')}</strong>{' '}
             {(session.requestedSources || []).map((s) => (SOURCE_META[s] ? t(`sources.${s}.label`) : s)).join(', ')}
@@ -131,7 +132,7 @@ export function SessionRecordsPage() {
             {(session.requestedCategories || []).map((c) => (t(`categories.${c}`) !== `categories.${c}` ? t(`categories.${c}`) : c)).join(', ')}
           </div>
           {session.consent?.approvedSources && (
-            <div style={{ marginTop: 4, color: '#136c58' }}>
+            <div style={{ marginTop: 6, color: '#136c58' }}>
               <CheckCircle2 size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
               <strong>{t('sessionRecords.approvedSources')}</strong>{' '}
               {session.consent.approvedSources.map((s) => (SOURCE_META[s] ? t(`sources.${s}.short`) : s)).join(', ')} ·{' '}
@@ -170,7 +171,7 @@ export function SessionRecordsPage() {
       )}
 
       {session.status === 'AUTHORIZED' && (
-        <div>
+        <div className="sw-stack">
           {fetchingRecords && <div className="sw-card">{t('sessionRecords.fetchingRecords')}</div>}
           {recordsData && (
             <>

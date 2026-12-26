@@ -80,15 +80,14 @@ export function ConnectedHospitalsPage() {
   }
 
   const pendingLinks = linkRequests.filter((r) => r.status === 'PENDING_VERIFICATION');
-
   const statusText = (s) => (t(`statuses.${s}`) !== `statuses.${s}` ? t(`statuses.${s}`) : s);
 
   return (
     <div className="sw-stack">
-      <div className="sw-between">
+      <div className="sw-page-header">
         <div>
-          <h1 style={{ fontSize: 25 }}>{t('hospitals.title')}</h1>
-          <p className="sw-muted" style={{ margin: '4px 0 0' }}>
+          <h1>{t('hospitals.title')}</h1>
+          <p className="sw-muted" style={{ margin: '4px 0 0', maxWidth: 740 }}>
             {t('hospitals.subtitlePrefix')}
             <strong>{t('hospitals.subtitleStrong')}</strong>
             {t('hospitals.subtitleSuffix')}
@@ -106,7 +105,7 @@ export function ConnectedHospitalsPage() {
         <div className="sw-stack" style={{ gap: 12 }}>
           <h2 style={{ fontSize: 18 }}>{t('hospitals.pendingTitle', { count: pendingLinks.length })}</h2>
           {pendingLinks.map((lr) => (
-            <div key={lr.id} className="sw-card sw-stack" style={{ gap: 10, borderColor: '#d49428' }}>
+            <div key={lr.id} className="sw-card sw-stack" style={{ gap: 10, borderColor: '#d49428', borderLeftWidth: 4 }}>
               <div className="sw-between">
                 <div>
                   <div className="sw-row" style={{ marginBottom: 4 }}>
@@ -145,7 +144,8 @@ export function ConnectedHospitalsPage() {
                   onChange={(e) => setOtpInputs({ ...otpInputs, [lr.id]: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                   placeholder={t('hospitals.otpPlaceholder')}
                   maxLength={6}
-                  style={{ maxWidth: 190, padding: '10px 12px', borderRadius: 9, border: '1px solid #e6e0ea', letterSpacing: '0.18em', fontWeight: 700 }}
+                  className="sw-input"
+                  style={{ maxWidth: 190, letterSpacing: '0.18em', fontWeight: 700 }}
                 />
                 <button
                   type="button"
@@ -169,8 +169,14 @@ export function ConnectedHospitalsPage() {
 
       <div className="sw-grid-2">
         {hospitals.map((h) => (
-          <div className="sw-card" key={h.code}>
-            <div className="sw-between" style={{ marginBottom: 10 }}>
+          <div
+            className="sw-card"
+            key={h.code}
+            style={{
+              borderLeft: h.linkStatus === 'VERIFIED' ? '4px solid #136c58' : h.linkStatus === 'PENDING_VERIFICATION' ? '4px solid #d49428' : '4px solid #cfc4d8',
+            }}
+          >
+            <div className="sw-between" style={{ marginBottom: 12 }}>
               <div className="sw-row">
                 <Building2 size={20} color="#49265c" />
                 <div>
@@ -193,7 +199,7 @@ export function ConnectedHospitalsPage() {
                 </span>
               </div>
             </div>
-            <div style={{ fontSize: 13, color: '#625b6b' }}>
+            <div style={{ fontSize: 13, color: '#5c5566', background: '#faf9fc', padding: 12, borderRadius: 10, border: '1px solid #e4dde9' }}>
               <div><Database size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />{t('hospitals.integrationMode')} <code>{h.integrationMode}</code></div>
               <div style={{ marginTop: 6 }}>
                 {t('hospitals.localPatientId')}{' '}
@@ -206,20 +212,20 @@ export function ConnectedHospitalsPage() {
                 )}
               </div>
               {h.verifiedAt && <div className="sw-muted" style={{ marginTop: 4 }}>{t('hospitals.verifiedAt')} {formatDateTime(h.verifiedAt)}</div>}
-              {h.availability === 'UNAVAILABLE' && (
-                <div className="sw-alert sw-alert-warn" style={{ marginTop: 10 }}>
-                  <ShieldAlert size={15} style={{ flexShrink: 0 }} />
-                  <div>{h.availabilityMessage || t('hospitals.offlineDefault')}</div>
-                </div>
-              )}
             </div>
+            {h.availability === 'UNAVAILABLE' && (
+              <div className="sw-alert sw-alert-warn" style={{ marginTop: 10 }}>
+                <ShieldAlert size={15} style={{ flexShrink: 0 }} />
+                <div>{h.availabilityMessage || t('hospitals.offlineDefault')}</div>
+              </div>
+            )}
           </div>
         ))}
       </div>
 
       {linkRequests.length > 0 && (
         <div className="sw-card">
-          <h3 style={{ fontSize: 15, marginBottom: 10 }}>{t('hospitals.historyTitle')}</h3>
+          <h3 style={{ fontSize: 15.5, marginBottom: 12 }}>{t('hospitals.historyTitle')}</h3>
           <div className="sw-table-wrap">
             <table className="sw-table">
               <thead>

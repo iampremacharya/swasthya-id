@@ -107,16 +107,18 @@ export function ScanQrPage() {
 
   return (
     <div className="sw-stack">
-      <div>
-        <span className="sw-badge sw-badge-plum" style={{ marginBottom: 6 }}>{t('scanQr.badge')}</span>
-        <h1 style={{ fontSize: 25 }}>{t('scanQr.title')}</h1>
-        <p className="sw-muted" style={{ margin: '4px 0 0' }}>{t('scanQr.subtitle')}</p>
+      <div className="sw-page-header">
+        <div>
+          <span className="sw-badge sw-badge-plum" style={{ marginBottom: 6 }}>{t('scanQr.badge')}</span>
+          <h1>{t('scanQr.title')}</h1>
+          <p className="sw-muted" style={{ margin: '4px 0 0' }}>{t('scanQr.subtitle')}</p>
+        </div>
       </div>
 
-      {error && <div className="sw-alert sw-alert-danger">{error}</div>}
+      {error && <div className="sw-alert sw-alert-danger" role="alert">{error}</div>}
 
       <div className="sw-grid-2">
-        <div className="sw-card sw-stack" style={{ gap: 12 }}>
+        <div className="sw-card sw-stack" style={{ gap: 14 }}>
           <h2 style={{ fontSize: 17 }}>{t('scanQr.scannerCardTitle')}</h2>
           {scanning ? (
             <>

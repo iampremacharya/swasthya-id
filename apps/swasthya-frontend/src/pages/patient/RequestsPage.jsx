@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, RefreshCw, ShieldAlert, ShieldOff, XCircle } from 'lucide-react';
 import { useI18n } from '../../i18n/index.jsx';
 import { SOURCE_META, api, statusBadgeClass } from '../../services/api.js';
@@ -36,7 +36,18 @@ function RequestCard({ reqItem, onRefresh }) {
     : reqItem.status;
 
   return (
-    <div className="sw-card sw-stack" style={{ gap: 12 }}>
+    <div
+      className="sw-card sw-stack"
+      style={{
+        gap: 12,
+        borderLeft:
+          reqItem.status === 'AUTHORIZED'
+            ? '4px solid #136c58'
+            : ['PENDING_CONSENT', 'OTP_VERIFIED'].includes(reqItem.status)
+              ? '4px solid #d49428'
+              : '4px solid #cfc4d8',
+      }}
+    >
       <div className="sw-between">
         <div>
           <div className="sw-row" style={{ marginBottom: 6 }}>
@@ -64,7 +75,7 @@ function RequestCard({ reqItem, onRefresh }) {
         </div>
       </div>
 
-      <div style={{ background: '#faf9fc', border: '1px solid #e6e0ea', borderRadius: 10, padding: 12, fontSize: 13 }}>
+      <div style={{ background: '#faf9fc', border: '1px solid #e4dde9', borderRadius: 10, padding: 12, fontSize: 13 }}>
         <div><strong>{t('requests.purpose')}</strong> {reqItem.purpose}</div>
         <div style={{ marginTop: 4 }}>
           <strong>{t('requests.sources')}</strong>{' '}
@@ -79,6 +90,11 @@ function RequestCard({ reqItem, onRefresh }) {
             <strong>{t('requests.dateRange')}</strong>{' '}
             {reqItem.dateFrom ? String(reqItem.dateFrom).slice(0, 10) : t('common.dateAny')} →{' '}
             {reqItem.dateTo ? String(reqItem.dateTo).slice(0, 10) : t('common.datePresent')}
+          </div>
+        )}
+        {reqItem.consent?.approvedAt && (
+          <div style={{ marginTop: 4 }}>
+            <strong>{t('requests.approvedAtLabel')}</strong> {formatDateTime(reqItem.consent.approvedAt)}
           </div>
         )}
         {reqItem.accessExpiresAt && (
@@ -117,7 +133,8 @@ function RequestCard({ reqItem, onRefresh }) {
               onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
               placeholder={t('requests.otpPlaceholder')}
               maxLength={6}
-              style={{ maxWidth: 190, padding: '10px 12px', borderRadius: 9, border: '1px solid #e6e0ea', letterSpacing: '0.18em', fontWeight: 700 }}
+              className="sw-input"
+              style={{ maxWidth: 190, letterSpacing: '0.18em', fontWeight: 700 }}
             />
             <button
               type="button"
@@ -261,6 +278,7 @@ function RequestCard({ reqItem, onRefresh }) {
 export function RequestsPage() {
   const { t, locale } = useI18n();
   const [items, setItems] = useState([]);
+  const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -282,22 +300,58 @@ export function RequestsPage() {
     return () => clearInterval(tmr);
   }, [load]);
 
+  const counts = useMemo(() => {
+    const pending = items.filter((i) => ['PENDING_CONSENT', 'OTP_VERIFIED', 'PENDING_SCAN'].includes(i.status)).length;
+    const active = items.filter((i) => i.status === 'AUTHORIZED').length;
+    const closed = items.filter((i) => ['REJECTED', 'REVOKED', 'EXPIRED'].includes(i.status)).length;
+    return { all: items.length, pending, active, closed };
+  }, [items]);
+
+  const visibleItems = useMemo(() => {
+    if (filter === 'pending') return items.filter((i) => ['PENDING_CONSENT', 'OTP_VERIFIED', 'PENDING_SCAN'].includes(i.status));
+    if (filter === 'active') return items.filter((i) => i.status === 'AUTHORIZED');
+    if (filter === 'closed') return items.filter((i) => ['REJECTED', 'REVOKED', 'EXPIRED'].includes(i.status));
+    return items;
+  }, [items, filter]);
+
   return (
     <div className="sw-stack">
-      <div className="sw-between">
+      <div className="sw-page-header">
         <div>
-          <h1 style={{ fontSize: 25 }}>{t('requests.title')}</h1>
+          <h1>{t('requests.title')}</h1>
           <p className="sw-muted" style={{ margin: '4px 0 0' }}>{t('requests.subtitle')}</p>
         </div>
-        <button className="sw-btn sw-btn-ghost sw-btn-sm" onClick={load}><RefreshCw size={14} /> {t('common.refresh')}</button>
+        <button type="button" className="sw-btn sw-btn-ghost sw-btn-sm" onClick={load}>
+          <RefreshCw size={14} /> {t('common.refresh')}
+        </button>
       </div>
+
+      {items.length > 0 && (
+        <div className="sw-filter-bar" role="tablist" aria-label={t('requests.title')}>
+          <button type="button" role="tab" aria-selected={filter === 'all'} className={`sw-filter-pill ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>
+            {t('requests.filterAll')} <span className="sw-filter-count">{counts.all}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={filter === 'pending'} className={`sw-filter-pill ${filter === 'pending' ? 'active' : ''}`} onClick={() => setFilter('pending')}>
+            {t('requests.filterPending')} <span className="sw-filter-count">{counts.pending}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={filter === 'active'} className={`sw-filter-pill ${filter === 'active' ? 'active' : ''}`} onClick={() => setFilter('active')}>
+            {t('requests.filterActive')} <span className="sw-filter-count">{counts.active}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={filter === 'closed'} className={`sw-filter-pill ${filter === 'closed' ? 'active' : ''}`} onClick={() => setFilter('closed')}>
+            {t('requests.filterClosed')} <span className="sw-filter-count">{counts.closed}</span>
+          </button>
+        </div>
+      )}
+
       {error && <div className="sw-alert sw-alert-danger">{error}</div>}
       {loading ? (
         <div className="sw-card">{t('requests.loading')}</div>
       ) : items.length === 0 ? (
         <div className="sw-card sw-empty">{t('requests.empty')}</div>
+      ) : visibleItems.length === 0 ? (
+        <div className="sw-card sw-empty">{t('requests.emptyFiltered')}</div>
       ) : (
-        items.map((item) => <RequestCard key={item.id} reqItem={item} onRefresh={load} />)
+        visibleItems.map((item) => <RequestCard key={item.id} reqItem={item} onRefresh={load} />)
       )}
     </div>
   );

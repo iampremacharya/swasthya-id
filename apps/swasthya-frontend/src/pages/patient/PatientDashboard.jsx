@@ -38,9 +38,9 @@ export function PatientDashboard() {
 
   return (
     <div className="sw-stack">
-      <div className="sw-between">
+      <div className="sw-page-header">
         <div>
-          <h1 style={{ fontSize: 26 }}>
+          <h1>
             {t('patientDashboard.welcome', { name: profile?.fullName?.split(' ')[0] || t('patientDashboard.defaultName') })}
           </h1>
           <p className="sw-muted" style={{ margin: '4px 0 0' }}>
@@ -95,33 +95,36 @@ export function PatientDashboard() {
                 {profile?.swasthyaId}
               </div>
             </div>
-            <span className="sw-badge" style={{ background: 'rgba(255,255,255,0.16)', color: '#fff' }}>
+            <span className="sw-badge" style={{ background: 'rgba(255,255,255,0.16)', color: '#ffffff' }}>
               <ShieldCheck size={13} /> {t('patientDashboard.syntheticDemoBadge')}
             </span>
           </div>
           <div style={{ marginTop: 20, position: 'relative', zIndex: 1 }}>
             <div style={{ fontSize: 18, fontWeight: 700 }}>{profile?.fullName}</div>
-            <div style={{ fontSize: 12.5, opacity: 0.85, marginTop: 4 }}>
+            <div style={{ fontSize: 12.5, opacity: 0.88, marginTop: 4 }}>
               {t('patientDashboard.dobLabel', { dob: formatDate(profile?.dateOfBirth) })} ·{' '}
               {t('patientDashboard.bloodGroupLabel', { bg: profile?.bloodGroup || t('common.notAvailableDash') })} · {profile?.phone}
+            </div>
+            <div style={{ fontSize: 12, color: '#b5e9d9', marginTop: 8 }}>
+              {t('patientDashboard.statusSharingHint', { pending: pending.length, active: active.length })}
             </div>
           </div>
         </div>
 
-        <div className="sw-grid-3" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-          <div className="sw-card">
+        <div className="sw-grid-3">
+          <div className="sw-stat-card">
             <div className="sw-muted">{t('patientDashboard.connectedSources')}</div>
-            <div style={{ fontSize: 28, fontWeight: 800, color: '#24132f', marginTop: 4 }}>{connectedCount}</div>
+            <div className="sw-stat-value" style={{ color: '#24132f' }}>{connectedCount}</div>
             <Link to="/patient/hospitals" className="sw-muted">{t('patientDashboard.viewMappings')}</Link>
           </div>
-          <div className="sw-card">
+          <div className="sw-stat-card">
             <div className="sw-muted">{t('patientDashboard.pendingAction')}</div>
-            <div style={{ fontSize: 28, fontWeight: 800, color: '#9a5b08', marginTop: 4 }}>{pending.length}</div>
+            <div className="sw-stat-value" style={{ color: '#9a5b08' }}>{pending.length}</div>
             <Link to="/patient/requests" className="sw-muted">{t('patientDashboard.reviewRequests')}</Link>
           </div>
-          <div className="sw-card">
+          <div className="sw-stat-card">
             <div className="sw-muted">{t('patientDashboard.activeGrants')}</div>
-            <div style={{ fontSize: 28, fontWeight: 800, color: '#136c58', marginTop: 4 }}>{active.length}</div>
+            <div className="sw-stat-value" style={{ color: '#136c58' }}>{active.length}</div>
             <Link to="/patient/requests" className="sw-muted">{t('patientDashboard.manageRevoke')}</Link>
           </div>
         </div>
@@ -130,13 +133,24 @@ export function PatientDashboard() {
       <div className="sw-grid-2">
         <div className="sw-card">
           <div className="sw-between" style={{ marginBottom: 12 }}>
-            <h2 style={{ fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Building2 size={17} /> {t('patientDashboard.linkedSourcesTitle')}
-            </h2>
+            <div>
+              <h2 style={{ fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Building2 size={17} /> {t('patientDashboard.linkedSourcesTitle')}
+              </h2>
+              <div className="sw-muted" style={{ marginTop: 2 }}>
+                {t('patientDashboard.statusConnectedHint', { connected: connectedCount, total: hospitals.length })}
+              </div>
+            </div>
+            <Link to="/patient/hospitals" className="sw-muted">{t('patientDashboard.openHospitalsLink')}</Link>
           </div>
+
           <div className="sw-stack" style={{ gap: 10 }}>
             {hospitals.map((h) => (
-              <div key={h.code} className="sw-between" style={{ padding: '10px 12px', border: '1px solid #e6e0ea', borderRadius: 10 }}>
+              <div
+                key={h.code}
+                className="sw-between"
+                style={{ padding: '11px 13px', border: '1px solid #e4dde9', borderRadius: 10, background: '#faf9fc' }}
+              >
                 <div>
                   <div style={{ fontWeight: 600 }}>{SOURCE_META[h.code] ? t(`sources.${h.code}.label`) : h.name}</div>
                   <div className="sw-muted">
@@ -170,7 +184,7 @@ export function PatientDashboard() {
               {notifications.slice(0, 5).map((n) => {
                 const rendered = renderNotification(n);
                 return (
-                  <div key={n.id} style={{ padding: '10px 12px', background: '#faf9fc', borderRadius: 10, border: '1px solid #e6e0ea' }}>
+                  <div key={n.id} style={{ padding: '11px 13px', background: '#faf9fc', borderRadius: 10, border: '1px solid #e4dde9' }}>
                     <div className="sw-between">
                       <strong style={{ fontSize: 13 }}>{rendered.title}</strong>
                       <span className={`sw-badge ${statusBadgeClass(n.type === 'CONSENT_REVOKED' ? 'REVOKED' : n.type === 'CONSENT_APPROVED' ? 'APPROVED' : 'PENDING_CONSENT')}`}>
